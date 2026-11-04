@@ -1,3 +1,4 @@
+using UnityEngine;
 using UnityModManagerNet;
 
 namespace SolastaDMMod;
@@ -11,9 +12,21 @@ public static class Main
     public static bool Load(UnityModManager.ModEntry modEntry)
     {
         ModEntry = modEntry;
-        modEntry.Logger.Log("DM mod loaded (v" + modEntry.Info.Version + ")");
+
+        // Listen for our DM network messages from now on.
+        DmNetwork.Register();
+
+        // A small invisible object that lives for the whole game session:
+        // it watches the DM hotkey and draws on-screen messages.
+        var host = new GameObject("SolastaDMMod");
+        Object.DontDestroyOnLoad(host);
+        host.AddComponent<DmOverlay>();
+
+        Log("DM mod loaded (v" + modEntry.Info.Version + ")");
 
         // Returning true tells UMM the mod loaded successfully.
         return true;
     }
+
+    internal static void Log(string message) => ModEntry?.Logger.Log(message);
 }
