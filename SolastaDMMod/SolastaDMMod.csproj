@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Solasta DM Mod - a Unity Mod Manager (UMM) mod for Solasta: Crown of the Magister.
+    Building this project compiles SolastaDMMod.dll and copies it, with Info.json,
+    into the game's Mods\SolastaDMMod folder so the game picks it up on next launch.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net481</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>SolastaDMMod</AssemblyName>
+    <RootNamespace>SolastaDMMod</RootNamespace>
+    <Version>0.1.0</Version>
+    <Nullable>disable</Nullable>
+
+    <!-- Where Solasta is installed. Change this one line if the game moves. -->
+    <SolastaInstallDir Condition="'$(SolastaInstallDir)' == ''">C:\Steam\steamapps\common\Slasta_COTM</SolastaInstallDir>
+    <SolastaManaged>$(SolastaInstallDir)\Solasta_Data\Managed</SolastaManaged>
+    <ModInstallDir>$(SolastaInstallDir)\Mods\SolastaDMMod\</ModInstallDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Lets the project build against .NET Framework 4.8.1 without extra installs. -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Game / mod-manager libraries. Private=false: use them, but don't copy them into our mod folder. -->
+    <Reference Include="UnityModManager">
+      <HintPath>$(SolastaManaged)\UnityModManager\UnityModManager.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Info.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- After every build, install the mod into the game's Mods folder. -->
+  <Target Name="InstallToGame" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetPath);$(OutDir)Info.json" DestinationFolder="$(ModInstallDir)" />
+    <Message Importance="high" Text="SolastaDMMod installed to $(ModInstallDir)" />
+  </Target>
+
+</Project>

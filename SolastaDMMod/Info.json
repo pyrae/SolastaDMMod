@@ -1,0 +1,11 @@
+{
+  "Id": "SolastaDMMod",
+  "DisplayName": "Solasta DM Mod",
+  "Author": "Pyrae",
+  "Version": "0.1.0",
+  "ManagerVersion": "0.24.0",
+  "Requirements": [ "SolastaUnfinishedBusiness" ],
+  "LoadAfter": [ "SolastaUnfinishedBusiness" ],
+  "AssemblyName": "SolastaDMMod.dll",
+  "EntryMethod": "SolastaDMMod.Main.Load"
+}
