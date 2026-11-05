@@ -27,13 +27,15 @@ internal sealed class DmOverlay : MonoBehaviour
             return;
         }
 
-        // Ctrl + Shift + Y: DM ping (network test)
+        // Ctrl + Shift + Y: change how the next spawned monster starts a fight
+        // (no surprise -> party surprised -> monsters surprised). Was the network ping test.
         if (Input.GetKeyDown(KeyCode.Y))
         {
-            DmNetwork.SendPing();
+            DmSpawn.CycleSurpriseMode();
         }
 
         // Ctrl + Shift + U: spawn one test monster where the camera is looking (host only)
+        // using the current surprise choice
         if (Input.GetKeyDown(KeyCode.U))
         {
             DmSpawn.RequestSpawn(DmSpawn.TestMonster);

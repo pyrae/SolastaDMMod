@@ -19,9 +19,35 @@ namespace SolastaDMMod;
 // builds, creates and places the monster at the same game tick, in the same order, the same
 // way the game's own "Spawn Encounter" gadget does it (FunctorSpawnEncounter), including the
 // game's built-in multiplayer handshake for monsters that appear mid-game (runtimeSpawned).
+// Outside combat it then starts the battle immediately with the DM's chosen surprise.
 internal static class DmSpawn
 {
     internal const string TestMonster = "Goblin";
+
+    // How a fight starts when the DM spawns a monster outside combat.
+    // (Inside combat the monster simply joins the battle; this setting is ignored.)
+    internal enum SurpriseMode
+    {
+        NoSurprise = 0,
+        PartySurprised = 1,
+        MonstersSurprised = 2
+    }
+
+    // The DM's current choice. Only the DM's PC uses this; the choice is sent with each spawn.
+    internal static SurpriseMode CurrentMode { get; private set; } = SurpriseMode.NoSurprise;
+
+    internal static string Describe(SurpriseMode mode) => mode switch
+    {
+        SurpriseMode.PartySurprised => "party surprised",
+        SurpriseMode.MonstersSurprised => "monsters surprised",
+        _ => "no surprise"
+    };
+
+    internal static void CycleSurpriseMode()
+    {
+        CurrentMode = (SurpriseMode)(((int)CurrentMode + 1) % 3);
+        DmOverlay.Show($"DM spawn surprise: {Describe(CurrentMode)} (Ctrl+Shift+U to spawn)");
+    }
 
     // Our own encounter-id range so we never collide with the game's ids.
     private const long EncounterIdBase = 900000;
@@ -67,16 +93,18 @@ internal static class DmSpawn
         var z = (int)camera.z;
 
         _spawnCounter++;
-        DmNetwork.Send(DmNetwork.DmCommand.SpawnMonster, monsterName, x, 0, z, EncounterIdBase + _spawnCounter);
+        DmNetwork.Send(DmNetwork.DmCommand.SpawnMonster,
+            monsterName, x, 0, z, EncounterIdBase + _spawnCounter, (int)CurrentMode);
     }
 
     // --- Every PC: runs at the scheduled tick ------------------------------
 
-    internal static IEnumerator SpawnAsync(string sender, string monsterName, int x, int y, int z, long encounterId)
+    internal static IEnumerator SpawnAsync(
+        string sender, string monsterName, int x, int y, int z, long encounterId, SurpriseMode mode)
     {
         try
         {
-            Spawn(sender, monsterName, new int3(x, y, z), encounterId);
+            Spawn(sender, monsterName, new int3(x, y, z), encounterId, mode);
         }
         catch (Exception ex)
         {
@@ -87,7 +115,7 @@ internal static class DmSpawn
         yield break;
     }
 
-    private static void Spawn(string sender, string monsterName, int3 position, long encounterId)
+    private static void Spawn(string sender, string monsterName, int3 position, long encounterId, SurpriseMode mode)
     {
         var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
         var positioningService = ServiceRepository.GetService<IGameLocationPositioningService>();
@@ -158,9 +186,59 @@ internal static class DmSpawn
         character.RefreshActionPerformances();
         characterService.RevealCharacter(character);
 
+        // 4. Outside combat: start the fight right now, with the DM's surprise choice, before
+        //    the monster's AI can act on its own. (If the monster acts first, the game treats it
+        //    as a surprise attack: party surprised and the monster forced to initiative 99.)
+        //    This mirrors how the game starts its own placed encounters (GameLocationManager):
+        //    everyone rolls initiative normally; surprise is decided up front.
+        var fight = inBattle ? "joins the battle" : StartBattle(battleService, characterService, character, mode);
+
         // The log line both PCs should match on: same id, same cell.
-        var text = $"DM spawn from {sender}: {monsterName} id {character.Guid} at {positions[0]}";
+        var text = $"DM spawn from {sender}: {monsterName} id {character.Guid} at {positions[0]} - {fight}";
         Main.Log(text);
         DmOverlay.Show(text);
+    }
+
+    private static string StartBattle(
+        IGameLocationBattleService battleService,
+        IGameLocationCharacterService characterService,
+        GameLocationCharacter monster,
+        SurpriseMode mode)
+    {
+        if (battleService == null || characterService == null)
+        {
+            return "no battle started (services missing)";
+        }
+
+        GameLocationCharacter hero = null;
+
+        foreach (var partyCharacter in characterService.PartyCharacters)
+        {
+            if (GameLocationCharacter.IsValidCharacter(partyCharacter))
+            {
+                hero = partyCharacter;
+                break;
+            }
+        }
+
+        if (hero == null)
+        {
+            return "no battle started (no party member found)";
+        }
+
+        switch (mode)
+        {
+            case SurpriseMode.PartySurprised:
+                battleService.TriggerBattleStart(monster, hero, surprised: true);
+                break;
+            case SurpriseMode.MonstersSurprised:
+                battleService.TriggerBattleStart(hero, monster, surprised: true);
+                break;
+            default:
+                battleService.TriggerBattleStart(hero, monster, surprised: false);
+                break;
+        }
+
+        return $"battle started, {Describe(mode)}";
     }
 }
