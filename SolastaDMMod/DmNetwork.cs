@@ -14,6 +14,8 @@ namespace SolastaDMMod;
 //      every PC, including the sender.
 //   3. Each PC receives it and queues the command with NetworkingManager.AddDelayedCommand,
 //      so the game runs it at exactly that tick, in order with all other commands.
+//
+// Message layout: [0] command id, [1] tick, [2] sender name, [3...] command-specific values.
 internal sealed class DmNetwork : IOnEventCallback
 {
     // Photon event number for our messages. The game uses 10; Photon reserves 200+.
@@ -21,7 +23,8 @@ internal sealed class DmNetwork : IOnEventCallback
 
     internal enum DmCommand
     {
-        Ping = 1
+        Ping = 1,
+        SpawnMonster = 2
     }
 
     private static readonly DmNetwork Instance = new();
@@ -39,25 +42,40 @@ internal sealed class DmNetwork : IOnEventCallback
         _registered = true;
     }
 
-    private static NetworkingManager Net =>
+    internal static NetworkingManager Net =>
         ServiceRepository.GetService<INetworkingService>() as NetworkingManager;
+
+    internal static bool IsMultiplayer => Net is { IsMultiplayerGame: true };
+
+    internal static bool IsHost => PhotonNetwork.IsMasterClient;
 
     // --- Sending ---------------------------------------------------------
 
     internal static void SendPing()
     {
+        _pingCounter++;
+        Send(DmCommand.Ping, _pingCounter);
+    }
+
+    // Broadcasts a command to every PC (including this one). Returns false if not sent.
+    internal static bool Send(DmCommand command, params object[] args)
+    {
         var net = Net;
 
         if (net == null || !net.IsMultiplayerGame)
         {
-            DmOverlay.Show("DM ping: not in a multiplayer game, nothing sent.");
-            return;
+            DmOverlay.Show($"DM {command}: not in a multiplayer game, nothing sent.");
+            return false;
         }
 
-        _pingCounter++;
         var tick = net.CommandTick;
         var sender = PhotonNetwork.LocalPlayer?.NickName ?? "?";
-        object[] content = { (int)DmCommand.Ping, tick, sender, _pingCounter };
+        var content = new object[3 + args.Length];
+
+        content[0] = (int)command;
+        content[1] = tick;
+        content[2] = sender;
+        Array.Copy(args, 0, content, 3, args.Length);
 
         PhotonNetwork.RaiseEvent(
             DmEventCode,
@@ -65,7 +83,8 @@ internal sealed class DmNetwork : IOnEventCallback
             new RaiseEventOptions { Receivers = ReceiverGroup.All },
             SendOptions.SendReliable);
 
-        Main.Log($"SENT ping #{_pingCounter} for tick {tick} (local tick now {net.Tick.LocalTick})");
+        Main.Log($"SENT {command} for tick {tick} (local tick now {net.Tick.LocalTick})");
+        return true;
     }
 
     // --- Receiving -------------------------------------------------------
@@ -82,6 +101,7 @@ internal sealed class DmNetwork : IOnEventCallback
             var data = (object[])photonEvent.CustomData;
             var command = (DmCommand)(int)data[0];
             var tick = (long)data[1];
+            var sender = (string)data[2];
             var net = Net;
 
             if (net == null)
@@ -90,17 +110,23 @@ internal sealed class DmNetwork : IOnEventCallback
                 return;
             }
 
-            Main.Log($"RECEIVED {command} for tick {tick} (local tick now {net.Tick.LocalTick})");
+            Main.Log($"RECEIVED {command} from {sender} for tick {tick} (local tick now {net.Tick.LocalTick})");
 
-            switch (command)
+            IEnumerator work = command switch
             {
-                case DmCommand.Ping:
-                    net.AddDelayedCommand(PingAsync(net, tick, (string)data[2], (int)data[3]), tick);
-                    break;
-                default:
-                    Main.Log($"Unknown DM command {command}; ignored.");
-                    break;
+                DmCommand.Ping => PingAsync(net, tick, sender, (int)data[3]),
+                DmCommand.SpawnMonster => DmSpawn.SpawnAsync(
+                    sender, (string)data[3], (int)data[4], (int)data[5], (int)data[6], (long)data[7]),
+                _ => null
+            };
+
+            if (work == null)
+            {
+                Main.Log($"Unknown DM command {command}; ignored.");
+                return;
             }
+
+            net.AddDelayedCommand(work, tick);
         }
         catch (Exception ex)
         {

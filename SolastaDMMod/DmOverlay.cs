@@ -19,13 +19,24 @@ internal sealed class DmOverlay : MonoBehaviour
 
     private void Update()
     {
-        // DM ping hotkey: Ctrl + Shift + D
         var ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
         var shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
 
-        if (ctrl && shift && Input.GetKeyDown(KeyCode.D))
+        if (!ctrl || !shift)
+        {
+            return;
+        }
+
+        // Ctrl + Shift + Y: DM ping (network test)
+        if (Input.GetKeyDown(KeyCode.Y))
         {
             DmNetwork.SendPing();
+        }
+
+        // Ctrl + Shift + U: spawn one test monster where the camera is looking (host only)
+        if (Input.GetKeyDown(KeyCode.U))
+        {
+            DmSpawn.RequestSpawn(DmSpawn.TestMonster);
         }
     }
 
