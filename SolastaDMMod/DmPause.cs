@@ -1,0 +1,225 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using HarmonyLib;
+
+namespace SolastaDMMod;
+
+// DM pause: the current action finishes, then nobody (players or monsters) can start anything
+// new until the DM unpauses.
+//
+// How it works:
+//   * Players' map clicks (move, attack, target, select) are thrown away at the mouse level while
+//     paused, before the game turns them into a command. Nothing half-starts, so no cursor or
+//     screen is left waiting. (v0.5.0 instead held commands and replayed them on unpause; the game
+//     re-uses the click's command object and keeps updating it as the mouse moves, so a held move
+//     went wherever the mouse was at unpause time - Pyrae's bug.)
+//   * Every command still leaves a PC through a handful of NetworkingManager methods. While paused:
+//       - Player commands with nothing waiting on them (End Turn key/button, weapon swap, simple
+//         moves) are thrown away, with a notice.
+//       - Player commands that something IS waiting on (a map script or menu that waits for the
+//         action's result) are held and sent on unpause, because throwing them away could leave
+//         that script or screen waiting forever. These are rare and are built fresh, not from
+//         the mouse, so the v0.5.0 bug doesn't apply to them.
+//       - Monster AI decisions (sent by the host) are held and sent on unpause; the monster simply
+//         waits. Monster AI runs on every PC but waits for the host to "commit" each decision.
+//       - Reaction answers are not blocked: a reaction prompt is part of an action already in
+//         progress, and that action must be allowed to finish.
+//   * Nothing is frozen and the game clock keeps ticking, so the network stays healthy and the
+//     unpause command can still arrive. Actions already sent before the pause finish normally.
+//   * Blocking only affects whether a command is SENT, never how it runs, so PCs can't desync.
+//
+// The pause itself is a synced DM command (host only), so it starts on the same tick everywhere.
+internal static class DmPause
+{
+    // Player commands: thrown away while paused (or held, if something waits on their result).
+    internal static readonly string[] PlayerCommands =
+    {
+        "ExecuteActionChain",
+        "ExecuteAction",
+        "ExecuteInstantSingleAction",
+        "MoveCharacter",
+        "EndTurn",
+        "SwitchWeaponConfiguration"
+    };
+
+    // Monster AI commands (sent by the host): held while paused, sent on unpause.
+    internal static readonly string[] MonsterCommands =
+    {
+        "CommitDecision",
+        "SignalSelectedLegendaryAction"
+    };
+
+    internal static IEnumerable<string> AllBlockedCommands => PlayerCommands.Concat(MonsterCommands);
+
+    private static readonly Queue<(string Name, Action Send)> Held = new();
+    private static bool _sendingHeld;
+
+    internal static bool IsPaused { get; private set; }
+
+    // --- DM side ------------------------------------------------------------
+
+    internal static void RequestToggle()
+    {
+        if (!DmNetwork.IsMultiplayer)
+        {
+            DmOverlay.Show("DM pause: multiplayer only for now.");
+            return;
+        }
+
+        if (!DmNetwork.IsHost)
+        {
+            DmOverlay.Show("DM pause: only the host (DM) can pause.");
+            return;
+        }
+
+        DmNetwork.Send(DmNetwork.DmCommand.SetPause, !IsPaused);
+    }
+
+    // --- Every PC: runs at the scheduled tick ------------------------------
+
+    internal static IEnumerator SetPausedAsync(string sender, bool paused)
+    {
+        IsPaused = paused;
+
+        if (paused)
+        {
+            Main.Log($"PAUSED by {sender}");
+            DmOverlay.Show($"Game paused by the DM ({sender}).");
+        }
+        else
+        {
+            Main.Log($"RESUMED by {sender}; sending {Held.Count} held command(s)");
+            DmOverlay.Show($"Game resumed by the DM ({sender}).");
+            SendHeld();
+        }
+
+        yield break;
+    }
+
+    // Called when leaving a map: held commands belong to the old map, so drop them.
+    internal static void ResetLocal()
+    {
+        if (!IsPaused && Held.Count == 0)
+        {
+            return;
+        }
+
+        Main.Log($"Pause reset (left the map); dropped {Held.Count} held command(s)");
+        IsPaused = false;
+        Held.Clear();
+    }
+
+    // Kept so DmOverlay's per-frame call still compiles; nothing to reset any more, because
+    // map clicks are now stopped before they become commands.
+    internal static void UpdateCursorReset()
+    {
+    }
+
+    // --- Mouse level ---------------------------------------------------------
+
+    // Returns true if a click on the map must be ignored.
+    internal static bool ShouldIgnoreClick(Cursor cursor)
+    {
+        if (!IsPaused || cursor is not CursorLocation)
+        {
+            return false;
+        }
+
+        DmOverlay.Show("Paused by the DM - click ignored. Try again after the game resumes.");
+        return true;
+    }
+
+    // --- Command level -------------------------------------------------------
+
+    // Decides what to do with a command about to be sent. Returns true if it must NOT be sent now.
+    internal static bool TryBlock(string name, object[] args, Action send)
+    {
+        if (!IsPaused || _sendingHeld)
+        {
+            return false;
+        }
+
+        if (MonsterCommands.Contains(name))
+        {
+            Held.Enqueue((name, send));
+            Main.Log($"Held monster '{name}' while paused ({Held.Count} waiting)");
+            return true;
+        }
+
+        // Something is waiting for this action's result (a callback was passed): hold it.
+        if (args.Any(arg => arg is Delegate))
+        {
+            Held.Enqueue((name, send));
+            Main.Log($"Held player '{name}' while paused (something waits on it; {Held.Count} waiting)");
+            DmOverlay.Show("Paused by the DM - that will happen when the game resumes.");
+            return true;
+        }
+
+        Main.Log($"Discarded player '{name}' while paused");
+        DmOverlay.Show("Paused by the DM - that action was ignored. Try again after the game resumes.");
+        return true;
+    }
+
+    private static void SendHeld()
+    {
+        _sendingHeld = true;
+
+        try
+        {
+            while (Held.Count > 0)
+            {
+                var (name, send) = Held.Dequeue();
+
+                try
+                {
+                    send();
+                }
+                catch (Exception ex)
+                {
+                    Main.Log($"Could not send held '{name}': {ex}");
+                }
+            }
+        }
+        finally
+        {
+            _sendingHeld = false;
+        }
+    }
+}
+
+// Harmony patch: runs before each blocked NetworkingManager method. If paused, the call is
+// thrown away or saved and replayed on unpause (see DmPause.TryBlock).
+[HarmonyPatch]
+internal static class DmPauseBlockCommandsPatch
+{
+    private static IEnumerable<MethodBase> TargetMethods() =>
+        DmPause.AllBlockedCommands
+            .Select(name => AccessTools.Method(typeof(NetworkingManager), name))
+            .Where(method => method != null);
+
+    private static bool Prefix(NetworkingManager __instance, MethodBase __originalMethod, object[] __args)
+    {
+        var args = (object[])__args.Clone();
+        var blocked = DmPause.TryBlock(__originalMethod.Name, args, () => __originalMethod.Invoke(__instance, args));
+
+        // false = skip the original (don't send now); true = send as normal.
+        return !blocked;
+    }
+}
+
+// Harmony patch: the game's cursor manager passes every mouse click on the map to the current
+// map cursor. While paused, those clicks are swallowed here so they never become commands.
+[HarmonyPatch]
+internal static class DmPauseIgnoreClicksPatch
+{
+    private static IEnumerable<MethodBase> TargetMethods() =>
+        new[] { "OnClickMainPointer", "OnDisarmMainPointer", "OnClickSecondaryPointer" }
+            .Select(name => AccessTools.Method(typeof(CursorManager), name))
+            .Where(method => method != null);
+
+    private static bool Prefix(CursorManager __instance) =>
+        !DmPause.ShouldIgnoreClick(__instance.CurrentCursor);
+}

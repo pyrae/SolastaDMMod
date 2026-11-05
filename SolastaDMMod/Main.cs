@@ -1,3 +1,4 @@
+using HarmonyLib;
 using UnityEngine;
 using UnityModManagerNet;
 
@@ -12,6 +13,9 @@ public static class Main
     public static bool Load(UnityModManager.ModEntry modEntry)
     {
         ModEntry = modEntry;
+
+        // Install our patches to the game's code (currently: holding commands while paused).
+        new Harmony(modEntry.Info.Id).PatchAll(typeof(Main).Assembly);
 
         // Listen for our DM network messages from now on.
         DmNetwork.Register();

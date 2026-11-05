@@ -24,7 +24,8 @@ internal sealed class DmNetwork : IOnEventCallback
     internal enum DmCommand
     {
         Ping = 1,
-        SpawnMonster = 2
+        SpawnMonster = 2,
+        SetPause = 3
     }
 
     private static readonly DmNetwork Instance = new();
@@ -118,6 +119,7 @@ internal sealed class DmNetwork : IOnEventCallback
                 DmCommand.SpawnMonster => DmSpawn.SpawnAsync(
                     sender, (string)data[3], (int)data[4], (int)data[5], (int)data[6], (long)data[7],
                     (DmSpawn.SurpriseMode)(int)data[8]),
+                DmCommand.SetPause => DmPause.SetPausedAsync(sender, (bool)data[3]),
                 _ => null
             };
 
