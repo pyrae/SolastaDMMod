@@ -30,6 +30,8 @@ internal sealed class DmOverlay : MonoBehaviour
         }
 
         DmSpawnMenu.Update();
+        DmDiagnostics.Update();
+        DmCamera.Update();
 
         // Esc cancels placing monsters (the menu itself handles Esc while open).
         if (DmSpawnMenu.IsPlacing && Input.GetKeyDown(KeyCode.Escape))
@@ -43,6 +45,12 @@ internal sealed class DmOverlay : MonoBehaviour
         if (!ctrl || !shift)
         {
             return;
+        }
+
+        // Ctrl + Shift + L: diagnostic screen report into the mod log (any PC)
+        if (Input.GetKeyDown(KeyCode.L))
+        {
+            DmDiagnostics.Report("Ctrl+Shift+L");
         }
 
         // Ctrl + Shift + H: DM pause / unpause (host only)
