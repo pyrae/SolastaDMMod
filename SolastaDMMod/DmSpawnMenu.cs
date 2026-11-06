@@ -43,6 +43,7 @@ internal static class DmSpawnMenu
     private static string _typeFilter = "All";
     private static bool _filtersChanged = true;
     private static int _openDropdown;            // 0 none, 1 CR, 2 type
+    private static int _tab;                     // 0 = Spawn monsters, 1 = Party
     private static Vector2 _listScroll;
     private static Vector2 _dropdownScroll;
     private static Entry _selected;
@@ -528,7 +529,30 @@ internal static class DmSpawnMenu
         GUI.Box(_window, string.Empty);
         GUILayout.BeginArea(new Rect(_window.x + 12, _window.y + 10, _window.width - 24, _window.height - 20));
 
-        GUILayout.Label("DM - Spawn monsters", _headerStyle);
+        // Tabs: Spawn monsters | Party
+        _tab = GUILayout.Toolbar(_tab, new[] { "Spawn monsters", "Party" }, _bigButtonStyle,
+            GUILayout.Width(420), GUILayout.Height(36));
+        GUILayout.Space(6);
+
+        if (_tab == 1)
+        {
+            _openDropdown = 0;
+            DmSideline.DrawPanel(_labelStyle, _bigButtonStyle);
+
+            GUILayout.BeginHorizontal();
+            GUILayout.FlexibleSpace();
+
+            if (GUILayout.Button("Close", _bigButtonStyle, GUILayout.Width(110), GUILayout.Height(34)))
+            {
+                Close();
+            }
+
+            GUILayout.Space(18);
+            GUILayout.EndHorizontal();
+            GUILayout.EndArea();
+            DrawResizeGrip(e);
+            return;
+        }
 
         // --- Search + filters
         GUILayout.BeginHorizontal();
@@ -647,7 +671,13 @@ internal static class DmSpawnMenu
         GUILayout.EndHorizontal();
         GUILayout.EndArea();
 
-        // Resize grip (bottom-right corner): drag to change the window size.
+        DrawResizeGrip(e);
+        DrawDropdown();
+    }
+
+    // Resize grip (bottom-right corner): drag to change the window size.
+    private static void DrawResizeGrip(Event e)
+    {
         var grip = new Rect(_window.xMax - 22, _window.yMax - 22, 20, 20);
         GUI.Label(grip, "◢", _gripStyle);
 
@@ -656,8 +686,6 @@ internal static class DmSpawnMenu
             _resizing = true;
             e.Use();
         }
-
-        DrawDropdown();
     }
 
     // Numbered markers on the map for spots chosen with "Place one at a time".
