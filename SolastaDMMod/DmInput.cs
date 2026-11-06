@@ -1,0 +1,55 @@
+using HarmonyLib;
+
+namespace SolastaDMMod;
+
+// Mouse clicks on the map pass through the game's CursorManager to the current map cursor.
+// These patches let the DM mod see clicks first:
+//   * the spawn menu (clicks on the menu, and the "place here" click) - DmSpawnMenu
+//   * the pause (clicks ignored while paused) - DmPause
+// Returning false from a prefix stops the game from handling the click.
+[HarmonyPatch(typeof(CursorManager), nameof(CursorManager.OnClickMainPointer))]
+internal static class DmInputMainClickPatch
+{
+    private static bool Prefix(CursorManager __instance) =>
+        !DmSpawnMenu.HandleMapClick(__instance.CurrentCursor, isMainClick: true)
+        && !DmPause.ShouldIgnoreClick(__instance.CurrentCursor);
+}
+
+[HarmonyPatch(typeof(CursorManager), nameof(CursorManager.OnDisarmMainPointer))]
+internal static class DmInputMainReleasePatch
+{
+    private static bool Prefix(CursorManager __instance) =>
+        !DmSpawnMenu.HandleMapClick(__instance.CurrentCursor, isMainClick: false)
+        && !DmPause.ShouldIgnoreClick(__instance.CurrentCursor);
+}
+
+[HarmonyPatch(typeof(CursorManager), nameof(CursorManager.OnClickSecondaryPointer))]
+internal static class DmInputRightClickPatch
+{
+    private static bool Prefix(CursorManager __instance) =>
+        !DmSpawnMenu.HandleRightClick()
+        && !DmPause.ShouldIgnoreClick(__instance.CurrentCursor);
+}
+
+// The mouse wheel zooms the camera through View.OnPointerZoom. While the mouse is over the
+// spawn menu, skip that so the wheel only scrolls the monster list.
+[HarmonyPatch(typeof(View), "OnPointerZoom")]
+internal static class DmInputScrollPatch
+{
+    private static bool Prefix() => !DmSpawnMenu.IsMouseOverMenu();
+}
+
+// Pressing and dragging the left button starts the game's selection box. While the spawn menu is
+// open or the DM is placing monsters, swallow the press and the drag so no box starts (a box
+// left the cursor's position stuck, so every later click read as the same "already marked" spot).
+[HarmonyPatch(typeof(CursorManager), nameof(CursorManager.OnArmMainPointer))]
+internal static class DmInputMainPressPatch
+{
+    private static bool Prefix() => !(DmSpawnMenu.IsOpen || DmSpawnMenu.IsPlacing);
+}
+
+[HarmonyPatch(typeof(CursorManager), nameof(CursorManager.OnDragMainPointer))]
+internal static class DmInputMainDragPatch
+{
+    private static bool Prefix() => !(DmSpawnMenu.IsOpen || DmSpawnMenu.IsPlacing);
+}

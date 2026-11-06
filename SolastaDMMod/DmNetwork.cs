@@ -117,8 +117,8 @@ internal sealed class DmNetwork : IOnEventCallback
             {
                 DmCommand.Ping => PingAsync(net, tick, sender, (int)data[3]),
                 DmCommand.SpawnMonster => DmSpawn.SpawnAsync(
-                    sender, (string)data[3], (int)data[4], (int)data[5], (int)data[6], (long)data[7],
-                    (DmSpawn.SurpriseMode)(int)data[8]),
+                    sender, (string)data[3], (int[])data[4], (long)data[5],
+                    (DmSpawn.SurpriseMode)(int)data[6], (int)data[7], (bool)data[8]),
                 DmCommand.SetPause => DmPause.SetPausedAsync(sender, (bool)data[3]),
                 _ => null
             };

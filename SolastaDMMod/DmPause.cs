@@ -190,6 +190,8 @@ internal static class DmPause
     }
 }
 
+// (Map clicks are routed through DmInput.cs, which calls ShouldIgnoreClick.)
+
 // Harmony patch: runs before each blocked NetworkingManager method. If paused, the call is
 // thrown away or saved and replayed on unpause (see DmPause.TryBlock).
 [HarmonyPatch]
@@ -208,18 +210,4 @@ internal static class DmPauseBlockCommandsPatch
         // false = skip the original (don't send now); true = send as normal.
         return !blocked;
     }
-}
-
-// Harmony patch: the game's cursor manager passes every mouse click on the map to the current
-// map cursor. While paused, those clicks are swallowed here so they never become commands.
-[HarmonyPatch]
-internal static class DmPauseIgnoreClicksPatch
-{
-    private static IEnumerable<MethodBase> TargetMethods() =>
-        new[] { "OnClickMainPointer", "OnDisarmMainPointer", "OnClickSecondaryPointer" }
-            .Select(name => AccessTools.Method(typeof(CursorManager), name))
-            .Where(method => method != null);
-
-    private static bool Prefix(CursorManager __instance) =>
-        !DmPause.ShouldIgnoreClick(__instance.CurrentCursor);
 }

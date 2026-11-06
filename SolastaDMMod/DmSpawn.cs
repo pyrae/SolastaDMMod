@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using TA;
 using TA.AI;
 
@@ -22,8 +23,6 @@ namespace SolastaDMMod;
 // Outside combat it then starts the battle immediately with the DM's chosen surprise.
 internal static class DmSpawn
 {
-    internal const string TestMonster = "Goblin";
-
     // How a fight starts when the DM spawns a monster outside combat.
     // (Inside combat the monster simply joins the battle; this setting is ignored.)
     internal enum SurpriseMode
@@ -43,11 +42,7 @@ internal static class DmSpawn
         _ => "no surprise"
     };
 
-    internal static void CycleSurpriseMode()
-    {
-        CurrentMode = (SurpriseMode)(((int)CurrentMode + 1) % 3);
-        DmOverlay.Show($"DM spawn surprise: {Describe(CurrentMode)} (Ctrl+Shift+U to spawn)");
-    }
+    internal static void SetMode(SurpriseMode mode) => CurrentMode = mode;
 
     // Our own encounter-id range so we never collide with the game's ids.
     private const long EncounterIdBase = 900000;
@@ -55,56 +50,62 @@ internal static class DmSpawn
 
     // --- DM side: decide what and where, then broadcast ----------------------
 
-    internal static void RequestSpawn(string monsterName)
+    // Called by the spawn menu.
+    //   * "Place all": one cell, count N, exactCells = false -> the group spreads around that cell.
+    //   * "One at a time": one cell per monster, exactCells = true -> each goes on its own cell
+    //     (or the nearest free cell if that one is taken).
+    internal static void RequestSpawn(string monsterName, int count, IList<int3> cells, bool exactCells)
     {
-        if (!DmNetwork.IsMultiplayer)
+        if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost)
         {
-            DmOverlay.Show("DM spawn: multiplayer only for now.");
+            DmOverlay.Show("DM spawn: only the host (DM) can spawn monsters, in multiplayer.");
             return;
         }
 
-        if (!DmNetwork.IsHost)
-        {
-            DmOverlay.Show("DM spawn: only the host (DM) can spawn monsters.");
-            return;
-        }
-
-        var locationService = ServiceRepository.GetService<IGameLocationService>();
-
-        if (locationService?.GameLocation == null || !locationService.LocationIsReady)
-        {
-            DmOverlay.Show("DM spawn: not on a map.");
-            return;
-        }
-
-        var monster = DatabaseRepository.GetDatabase<MonsterDefinition>()
-            .GetElement(monsterName, allowFail: true);
-
-        if (monster == null)
+        if (DatabaseRepository.GetDatabase<MonsterDefinition>().GetElement(monsterName, allowFail: true) == null)
         {
             DmOverlay.Show($"DM spawn: monster '{monsterName}' not found.");
             return;
         }
 
-        // Spot = where the DM's camera is looking (same choice as UB). Only the DM's PC
-        // decides this; the numbers are sent to everyone so all PCs use the same spot.
-        var camera = locationService.GameLocation.LastCameraPosition;
-        var x = (int)camera.x;
-        var z = (int)camera.z;
+        if (cells == null || cells.Count == 0)
+        {
+            return;
+        }
 
+        count = Math.Max(1, Math.Min(DmSpawnMenu.MaxCount, exactCells ? cells.Count : count));
         _spawnCounter++;
+
+        // Cells travel as one flat number list: x0, y0, z0, x1, y1, z1, ...
+        var flat = new int[cells.Count * 3];
+
+        for (var i = 0; i < cells.Count; i++)
+        {
+            flat[i * 3] = cells[i].x;
+            flat[i * 3 + 1] = cells[i].y;
+            flat[i * 3 + 2] = cells[i].z;
+        }
+
+        // Only the DM's PC decides what, how many and where; everyone gets the same numbers.
         DmNetwork.Send(DmNetwork.DmCommand.SpawnMonster,
-            monsterName, x, 0, z, EncounterIdBase + _spawnCounter, (int)CurrentMode);
+            monsterName, flat, EncounterIdBase + _spawnCounter, (int)CurrentMode, count, exactCells);
     }
 
     // --- Every PC: runs at the scheduled tick ------------------------------
 
     internal static IEnumerator SpawnAsync(
-        string sender, string monsterName, int x, int y, int z, long encounterId, SurpriseMode mode)
+        string sender, string monsterName, int[] flatCells, long encounterId, SurpriseMode mode, int count, bool exactCells)
     {
         try
         {
-            Spawn(sender, monsterName, new int3(x, y, z), encounterId, mode);
+            var cells = new List<int3>();
+
+            for (var i = 0; i + 2 < flatCells.Length; i += 3)
+            {
+                cells.Add(new int3(flatCells[i], flatCells[i + 1], flatCells[i + 2]));
+            }
+
+            Spawn(sender, monsterName, cells, exactCells, encounterId, mode, count);
         }
         catch (Exception ex)
         {
@@ -115,7 +116,8 @@ internal static class DmSpawn
         yield break;
     }
 
-    private static void Spawn(string sender, string monsterName, int3 position, long encounterId, SurpriseMode mode)
+    private static void Spawn(
+        string sender, string monsterName, List<int3> cells, bool exactCells, long encounterId, SurpriseMode mode, int count)
     {
         var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
         var positioningService = ServiceRepository.GetService<IGameLocationPositioningService>();
@@ -126,8 +128,10 @@ internal static class DmSpawn
             .GetElement(monsterName, allowFail: true);
         var hostile = DatabaseRepository.GetDatabase<FactionDefinition>()
             .GetElement("HostileMonsters", allowFail: true);
-        var decisions = DatabaseRepository.GetDatabase<DecisionPackageDefinition>()
-            .GetElement("GoblinCombatDecisions", allowFail: true)
+        // Each monster's own combat AI, chosen the way the game's "spawn encounter" gadget does
+        // (custom maps prefer the monster's spawn override), with a generic fallback.
+        var decisions = (Gui.GameLocation?.UserLocation != null ? monsterDefinition?.OverrideSpawnDecision : null)
+            ?? monsterDefinition?.DefaultBattleDecisionPackage
             ?? DatabaseRepository.GetDatabase<DecisionPackageDefinition>()
                 .GetElement("DefaultMeleeWithBackupRangeDecisions", allowFail: true);
 
@@ -137,65 +141,96 @@ internal static class DmSpawn
             return;
         }
 
-        // 1. Build the monster. This is where the shared random generator is used, so it
-        //    must happen here, on every PC, at the same tick - never earlier in the UI.
-        var monster = new RulesetCharacterMonster(
-            monsterDefinition, 0, new RuleDefinitions.SpawnOverrides(), GadgetDefinitions.CreatureSex.Male);
-
-        if (hostile != null)
-        {
-            monster.SetBaseFaction(hostile);
-        }
-
         var inBattle = battleService?.IsBattleInProgress ?? false;
-        var side = factionService?.ComputeSide(monster.CurrentFaction, inBattle) ?? RuleDefinitions.Side.Enemy;
+        var placed = new List<GameLocationCharacter>();
+        var notPlaced = 0;
 
-        // 2. Create it in the location. CreateCharacter assigns the monster's ID; because every
-        //    PC does this at the same tick, every PC assigns the same ID.
-        //    runtimeSpawned: true turns on the game's own multiplayer "everyone ready" handshake.
-        var character = characterService.CreateCharacter(
-            PlayerControllerManager.DmControllerId,
-            monster,
-            side,
-            new GameLocationBehaviourPackage
-            {
-                BattleStartBehavior = GameLocationBehaviourPackage.BattleStartBehaviorType.DoNotRaiseAlarm,
-                DecisionPackageDefinition = decisions,
-                EncounterId = (ulong)encounterId
-            },
-            runtimeSpawned: true);
-
-        // 3. Find a free spot near the requested position and place it there.
-        var characters = new List<GameLocationCharacter> { character };
-        var formation = new List<int3> { new(0, 0, 0) };
-        var positions = new List<int3>();
-        var sizes = new List<RulesetActor.SizeParameters>();
-
-        positioningService.ComputeFormationPlacementPositions(
-            characters, position, LocationDefinitions.Orientation.North, formation,
-            CellHelpers.PlacementMode.Station, positions, sizes, 25);
-
-        if (positions.Count == 0)
+        // Every PC runs this same loop, in the same order, so every monster gets the same id
+        // and the same cell everywhere. Each one takes the free cell nearest the clicked spot,
+        // so a group spreads out around it.
+        if (cells.Count == 0)
         {
-            Main.Log($"Spawn: no free spot near {position}; {monsterName} (id {character.Guid}) was created but not placed.");
-            DmOverlay.Show("DM spawn: no free spot near the camera - try another spot.");
             return;
         }
 
-        positioningService.PlaceCharacter(characters[0], positions[0], LocationDefinitions.Orientation.North);
-        character.RefreshActionPerformances();
-        characterService.RevealCharacter(character);
+        for (var i = 0; i < count; i++)
+        {
+            // Where this monster should go: its own marked cell, or the group's clicked cell.
+            var position = exactCells && i < cells.Count ? cells[i] : cells[0];
+
+            // 1. Build the monster. This is where the shared random generator is used, so it
+            //    must happen here, on every PC, at the same tick - never earlier in the UI.
+            var monster = new RulesetCharacterMonster(
+                monsterDefinition, 0, new RuleDefinitions.SpawnOverrides(), GadgetDefinitions.CreatureSex.Male);
+
+            if (hostile != null)
+            {
+                monster.SetBaseFaction(hostile);
+            }
+
+            var side = factionService?.ComputeSide(monster.CurrentFaction, inBattle) ?? RuleDefinitions.Side.Enemy;
+
+            // 2. Create it in the location. CreateCharacter assigns the monster's ID; because every
+            //    PC does this at the same tick, every PC assigns the same ID.
+            //    runtimeSpawned: true turns on the game's own multiplayer "everyone ready" handshake.
+            var character = characterService.CreateCharacter(
+                PlayerControllerManager.DmControllerId,
+                monster,
+                side,
+                new GameLocationBehaviourPackage
+                {
+                    BattleStartBehavior = GameLocationBehaviourPackage.BattleStartBehaviorType.DoNotRaiseAlarm,
+                    DecisionPackageDefinition = decisions,
+                    EncounterId = (ulong)encounterId
+                },
+                runtimeSpawned: true);
+
+            // 3. Find a free spot near the requested position and place it there.
+            var characters = new List<GameLocationCharacter> { character };
+            var formation = new List<int3> { new(0, 0, 0) };
+            var positions = new List<int3>();
+            var sizes = new List<RulesetActor.SizeParameters>();
+
+            positioningService.ComputeFormationPlacementPositions(
+                characters, position, LocationDefinitions.Orientation.North, formation,
+                CellHelpers.PlacementMode.Station, positions, sizes, 25);
+
+            if (positions.Count == 0)
+            {
+                // Don't leave an invisible, unplaced monster in the game: remove it again.
+                // Every PC reaches this same point for the same monster, so they all remove it.
+                Main.Log($"Spawn: no free spot near {position}; removing {monsterName} (id {character.Guid}).");
+                characterService.RemoveCharacterFromTheGame(character);
+                notPlaced++;
+                continue;
+            }
+
+            positioningService.PlaceCharacter(characters[0], positions[0], LocationDefinitions.Orientation.North);
+            character.RefreshActionPerformances();
+            characterService.RevealCharacter(character);
+            placed.Add(character);
+        }
+
+        if (placed.Count == 0)
+        {
+            DmOverlay.Show("DM spawn: no free spot there - try another spot.");
+            return;
+        }
 
         // 4. Outside combat: start the fight right now, with the DM's surprise choice, before
         //    the monster's AI can act on its own. (If the monster acts first, the game treats it
         //    as a surprise attack: party surprised and the monster forced to initiative 99.)
         //    This mirrors how the game starts its own placed encounters (GameLocationManager):
         //    everyone rolls initiative normally; surprise is decided up front.
-        var fight = inBattle ? "joins the battle" : StartBattle(battleService, characterService, character, mode);
+        var fight = inBattle
+            ? (placed.Count == 1 ? "joins the battle" : "join the battle")
+            : StartBattle(battleService, characterService, placed[0], mode);
 
-        // The log line both PCs should match on: same id, same cell.
-        var text = $"DM spawn from {sender}: {monsterName} id {character.Guid} at {positions[0]} - {fight}";
-        Main.Log(text);
+        // The log line both PCs should match on: same ids, same cells.
+        var ids = string.Join(", ", placed.Select(c => $"{c.Guid}@{c.LocationPosition}"));
+        var skipped = notPlaced > 0 ? $" ({notPlaced} had no room)" : string.Empty;
+        var text = $"DM spawn from {sender}: {placed.Count} x {monsterName} - {fight}{skipped}";
+        Main.Log(text + $" | clicked {string.Join(" ", cells)} | ids: " + ids);
         DmOverlay.Show(text);
     }
 

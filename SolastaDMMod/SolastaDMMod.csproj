@@ -11,7 +11,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>SolastaDMMod</AssemblyName>
     <RootNamespace>SolastaDMMod</RootNamespace>
-    <Version>0.5.1</Version>
+    <Version>0.6.6</Version>
     <Nullable>disable</Nullable>
 
     <!-- Where Solasta is installed. Change this one line if the game moves. -->
@@ -33,6 +33,10 @@
     </Reference>
     <Reference Include="0Harmony">
       <HintPath>$(SolastaManaged)\UnityModManager\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Unity.InputSystem">
+      <HintPath>$(SolastaManaged)\Unity.InputSystem.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="Assembly-CSharp">

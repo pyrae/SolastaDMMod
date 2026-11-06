@@ -26,6 +26,15 @@ internal sealed class DmOverlay : MonoBehaviour
         if (Gui.GameLocation == null)
         {
             DmPause.ResetLocal();
+            DmSpawnMenu.ResetLocal();
+        }
+
+        DmSpawnMenu.Update();
+
+        // Esc cancels placing monsters (the menu itself handles Esc while open).
+        if (DmSpawnMenu.IsPlacing && Input.GetKeyDown(KeyCode.Escape))
+        {
+            DmSpawnMenu.HandleRightClick();
         }
 
         var ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
@@ -36,29 +45,23 @@ internal sealed class DmOverlay : MonoBehaviour
             return;
         }
 
-        // Ctrl + Shift + Y: change how the next spawned monster starts a fight
-        // (no surprise -> party surprised -> monsters surprised). Was the network ping test.
-        if (Input.GetKeyDown(KeyCode.Y))
-        {
-            DmSpawn.CycleSurpriseMode();
-        }
-
         // Ctrl + Shift + H: DM pause / unpause (host only)
         if (Input.GetKeyDown(KeyCode.H))
         {
             DmPause.RequestToggle();
         }
 
-        // Ctrl + Shift + U: spawn one test monster where the camera is looking (host only)
-        // using the current surprise choice
+        // Ctrl + Shift + U: open / close the DM spawn menu (host only)
         if (Input.GetKeyDown(KeyCode.U))
         {
-            DmSpawn.RequestSpawn(DmSpawn.TestMonster);
+            DmSpawnMenu.Toggle();
         }
     }
 
     private void OnGUI()
     {
+        DmSpawnMenu.OnGUI();
+
         if (DmPause.IsPaused)
         {
             _bannerStyle ??= new GUIStyle(GUI.skin.box)

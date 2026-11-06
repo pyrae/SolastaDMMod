@@ -1,0 +1,767 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using TA;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace SolastaDMMod;
+
+// The DM's spawn menu (host only, Ctrl+Shift+U).
+//   1. Pick a monster from the full alphabetical list (search box + Challenge Rating and Type filters).
+//   2. Choose how many and the surprise setting.
+//   3. Press "Place on map", then click a spot: the group appears there, spread around that spot.
+// Right-click or Esc cancels placement; Esc or Close shuts the menu.
+//
+// While the menu is open the game's own keys are switched off, so typing in the search box
+// doesn't move the camera or open game screens, and clicks on the menu don't reach the map.
+internal static class DmSpawnMenu
+{
+    internal const int MaxCount = 20;
+
+    private sealed class Entry
+    {
+        public string Name;          // database name (sent over the network)
+        public string Title;         // what the DM sees
+        public float Cr;
+        public string CrText;
+        public string Type;
+        public int Ac;
+        public int Hp;
+    }
+
+    private static List<Entry> _all;
+    private static List<Entry> _filtered = new();
+    private static List<string> _crOptions = new();
+    private static List<string> _typeOptions = new();
+
+    private static bool _open;
+    private static string _search = string.Empty;
+    private static string _lastSearch;
+    private static string _crFilter = "All";
+    private static string _typeFilter = "All";
+    private static bool _filtersChanged = true;
+    private static int _openDropdown;            // 0 none, 1 CR, 2 type
+    private static Vector2 _listScroll;
+    private static Vector2 _dropdownScroll;
+    private static Entry _selected;
+    private static int _count = 1;
+    private static bool _focusSearch;
+
+    // Placement mode: menu hidden, next map click places the group.
+    private static bool _placing;
+    private static bool _placeReady;   // becomes true once the button that started placing is released
+    private static bool _oneAtATime;   // "Place one at a time": each click marks one monster's spot
+    private static readonly List<int3> _marks = new();
+    private static GUIStyle _markStyle;
+    private static float _swallowClicksUntil;
+
+    private static InputActionMap _disabledMap;
+
+    private static Rect _window;
+    private static readonly Vector2 MinSize = new(1080f, 520f);
+    private static Vector2 _size = new(1240f, 760f);   // DM can drag the corner grip to change it
+    private static bool _resizing;
+    private static GUIStyle _rowStyle, _rowSelectedStyle, _rowRightStyle, _headerStyle;
+    private static GUIStyle _labelStyle, _bigButtonStyle, _countStyle, _gripStyle;
+
+    internal static bool IsOpen => _open;
+    internal static bool IsPlacing => _placing;
+
+    // --- Opening / closing -----------------------------------------------------
+
+    internal static void Toggle()
+    {
+        if (_open || _placing)
+        {
+            Close();
+            return;
+        }
+
+        if (!DmNetwork.IsMultiplayer)
+        {
+            DmOverlay.Show("DM spawn menu: multiplayer only for now.");
+            return;
+        }
+
+        if (!DmNetwork.IsHost)
+        {
+            DmOverlay.Show("DM spawn menu: only the host (DM) can spawn monsters.");
+            return;
+        }
+
+        if (Gui.GameLocation == null)
+        {
+            DmOverlay.Show("DM spawn menu: not on a map.");
+            return;
+        }
+
+        BuildListIfNeeded();
+        _open = true;
+        _focusSearch = true;
+        DisableGameKeys();
+    }
+
+    internal static void Close()
+    {
+        _open = false;
+        _placing = false;
+        _openDropdown = 0;
+        EnableGameKeys();
+    }
+
+    private static void StartPlacing(bool oneAtATime)
+    {
+        if (_selected == null)
+        {
+            return;
+        }
+
+        _open = false;
+        _openDropdown = 0;
+        _placing = true;
+        _placeReady = false;
+        _oneAtATime = oneAtATime && _count > 1;
+        _marks.Clear();
+        EnableGameKeys();
+
+        DmOverlay.Show(_oneAtATime
+            ? $"Click a spot for each of {_count} x {_selected.Title}  (right-click or Esc: spawn the ones marked so far)"
+            : $"Click a spot to place {_count} x {_selected.Title}  (right-click or Esc to cancel)");
+    }
+
+    // Called every frame (from DmOverlay.Update).
+    internal static void Update()
+    {
+        if (_placing && !_placeReady && !Input.GetMouseButton(0))
+        {
+            _placeReady = true;
+        }
+
+        if (_resizing)
+        {
+            if (Input.GetMouseButton(0))
+            {
+                var mouse = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+                _size = new Vector2(
+                    Mathf.Clamp(mouse.x - _window.x + 6, MinSize.x, Screen.width - 20f),
+                    Mathf.Clamp(mouse.y - _window.y + 6, MinSize.y, Screen.height - 20f));
+            }
+            else
+            {
+                _resizing = false;
+            }
+        }
+    }
+
+    // Leaving a map closes everything.
+    internal static void ResetLocal()
+    {
+        if (_open || _placing)
+        {
+            Close();
+        }
+    }
+
+    // --- Game keys on/off while the menu is open --------------------------------
+
+    private static void DisableGameKeys()
+    {
+        try
+        {
+            var input = ServiceRepository.GetService<IInputService>() as InputManager;
+            var map = input?.CurrentActionMap;
+
+            if (map is { enabled: true })
+            {
+                map.Disable();
+                _disabledMap = map;
+            }
+        }
+        catch (Exception ex)
+        {
+            Main.Log("Could not switch off game keys: " + ex.Message);
+        }
+    }
+
+    private static void EnableGameKeys()
+    {
+        if (_disabledMap == null)
+        {
+            return;
+        }
+
+        try
+        {
+            _disabledMap.Enable();
+        }
+        catch (Exception ex)
+        {
+            Main.Log("Could not switch game keys back on: " + ex.Message);
+        }
+
+        _disabledMap = null;
+    }
+
+    // --- Mouse clicks on the map (called from DmInput patches) --------------------
+
+    // Returns true if the click was used here and must not reach the game.
+    internal static bool HandleMapClick(Cursor cursor, bool isMainClick)
+    {
+        if (_open)
+        {
+            // The menu covers part of the screen; never let a click through while it's open.
+            return true;
+        }
+
+        if (Time.realtimeSinceStartup < _swallowClicksUntil)
+        {
+            return true;
+        }
+
+        if (!_placing)
+        {
+            return false;
+        }
+
+        // Ignore the click that pressed "Place on map" (it reaches the map after the menu hides),
+        // and ignore button releases: only a fresh click, after moving the mouse, places the group.
+        if (!_placeReady || !isMainClick)
+        {
+            return true;
+        }
+
+        if (cursor is not CursorLocation locationCursor)
+        {
+            return true;
+        }
+
+        var positioning = ServiceRepository.GetService<IGameLocationPositioningService>();
+
+        // The cursor only updates its position while the mouse is over walkable ground. Over the
+        // void outside a room it KEEPS the last valid square the mouse passed over, so a click "way
+        // outside" landed on the floor square along the wall (Pyrae's monsters 9 and 12). The cursor
+        // marks that case with an invalid sector, so reject it.
+        if (!locationCursor.HoveredLocationSectorID.IsValid)
+        {
+            Main.Log("Spawn click rejected: nothing walkable under the mouse");
+            DmOverlay.Show("Can't place there (no floor under the mouse) - pick another spot.");
+            return true;
+        }
+
+        // The game's own square under the mouse (it already handles floor height and wall sides;
+        // replaces our HoveredPosition + 0.5 conversion from v0.6.2).
+        var cell = locationCursor.HoveredLocation;
+
+        // Reject spots a creature can't be placed on (inside or on top of a wall, empty air, an
+        // occupied square) right away, instead of marking them and failing at spawn time.
+        if (!TryFindStandingCell(positioning, cell, out var standCell))
+        {
+            Main.Log($"Spawn click rejected: can't stand at {cell}");
+            DmOverlay.Show("Can't place there (wall, no floor, or occupied) - pick another spot.");
+            return true;
+        }
+
+        cell = standCell;
+
+        if (!_oneAtATime)
+        {
+            DmSpawn.RequestSpawn(_selected.Name, _count, new List<int3> { cell }, exactCells: false);
+            FinishPlacing();
+            return true;
+        }
+
+        // One at a time: mark this spot; spawn the whole group after the last one.
+        if (_marks.Contains(cell))
+        {
+            DmOverlay.Show("That spot is already marked - pick another.");
+            return true;
+        }
+
+        _marks.Add(cell);
+
+        if (_marks.Count >= _count)
+        {
+            DmSpawn.RequestSpawn(_selected.Name, _marks.Count, _marks.ToList(), exactCells: true);
+            FinishPlacing();
+        }
+        else
+        {
+            DmOverlay.Show($"Marked {_marks.Count} of {_count} - click the next spot  (right-click or Esc: spawn the ones marked so far)");
+        }
+
+        return true;
+    }
+
+    private static void FinishPlacing()
+    {
+        _placing = false;
+        _marks.Clear();
+        _swallowClicksUntil = Time.realtimeSinceStartup + 0.4f;
+    }
+
+    // The same test the game uses when it places characters in formation
+    // (GameLocationPositioningManager.ComputeFormationPlacementPositions): try the clicked cell,
+    // then one level down, then one level up; a cell counts if a creature can be placed there AND
+    // stand there on real ground. Uses the game's built-in stand-in character (DummyCharacter).
+    // (v0.6.4 used CanStayAtPosition_Floor, which also accepts the TOP of a wall.)
+    private static readonly int[] HeightTries = { 0, -1, 1 };
+
+    private static bool TryFindStandingCell(IGameLocationPositioningService positioning, int3 cell, out int3 found)
+    {
+        found = cell;
+
+        try
+        {
+            var dummy = ServiceRepository.GetService<IGameLocationCharacterService>()?.DummyCharacter;
+
+            if (dummy != null)
+            {
+                foreach (var dy in HeightTries)
+                {
+                    var tryCell = new int3(cell.x, cell.y + dy, cell.z);
+
+                    if (positioning.CanPlaceCharacter(dummy, tryCell, CellHelpers.PlacementMode.Station)
+                        && positioning.CanCharacterStayAtPosition(dummy, tryCell, groundOnly: true))
+                    {
+                        found = tryCell;
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Main.Log("Standing check failed, using simple floor check: " + ex.Message);
+        }
+
+        return positioning.CanStayAtPosition_Floor(cell);
+    }
+
+    internal static bool HandleRightClick()
+    {
+        if (!_placing && !_open)
+        {
+            return false;
+        }
+
+        if (_placing)
+        {
+            if (_oneAtATime && _marks.Count > 0)
+            {
+                // Stop early: spawn the monsters whose spots are already marked.
+                DmSpawn.RequestSpawn(_selected.Name, _marks.Count, _marks.ToList(), exactCells: true);
+                FinishPlacing();
+            }
+            else
+            {
+                FinishPlacing();
+                DmOverlay.Show("Placement cancelled.");
+            }
+        }
+
+        return true;
+    }
+
+    // --- Monster list ------------------------------------------------------------
+
+    private static void BuildListIfNeeded()
+    {
+        if (_all != null)
+        {
+            return;
+        }
+
+        var families = DatabaseRepository.GetDatabase<CharacterFamilyDefinition>();
+        _all = new List<Entry>();
+
+        foreach (var monster in DatabaseRepository.GetDatabase<MonsterDefinition>())
+        {
+            if (monster == null)
+            {
+                continue;
+            }
+
+            string title;
+
+            try
+            {
+                title = Gui.Localize(monster.GuiPresentation.Title);
+            }
+            catch
+            {
+                title = null;
+            }
+
+            if (string.IsNullOrWhiteSpace(title) || title.Contains("/&"))
+            {
+                title = monster.Name;
+            }
+
+            var familyName = monster.CharacterFamily ?? string.Empty;
+            var family = families.GetElement(familyName, allowFail: true);
+            var type = family != null ? family.FormatTitle() : familyName;
+
+            if (string.IsNullOrWhiteSpace(type) || type.Contains("/&"))
+            {
+                type = familyName;
+            }
+
+            _all.Add(new Entry
+            {
+                Name = monster.Name,
+                Title = title.Trim(),
+                Cr = monster.ChallengeRating,
+                CrText = FormatCr(monster.ChallengeRating),
+                Type = type,
+                Ac = monster.ArmorClass,
+                Hp = monster.StandardHitPoints
+            });
+        }
+
+        // Several database entries can share a display name (story versions, summons...):
+        // show the internal name next to those so the DM can tell them apart.
+        foreach (var group in _all.GroupBy(e => e.Title).Where(g => g.Count() > 1))
+        {
+            foreach (var entry in group)
+            {
+                entry.Title = $"{entry.Title}  [{entry.Name}]";
+            }
+        }
+
+        _all = _all.OrderBy(e => e.Title, StringComparer.OrdinalIgnoreCase).ToList();
+        _crOptions = new[] { "All" }.Concat(_all.Select(e => e.Cr).Distinct().OrderBy(c => c).Select(FormatCr)).ToList();
+        _typeOptions = new[] { "All" }.Concat(_all.Select(e => e.Type).Where(t => t.Length > 0).Distinct()
+            .OrderBy(t => t, StringComparer.OrdinalIgnoreCase)).ToList();
+
+        Main.Log($"Spawn menu: {_all.Count} monsters in the game database");
+    }
+
+    private static string FormatCr(float cr) => cr switch
+    {
+        0.125f => "1/8",
+        0.25f => "1/4",
+        0.5f => "1/2",
+        _ => cr.ToString("0.##", CultureInfo.InvariantCulture)
+    };
+
+    private static void ApplyFiltersIfNeeded()
+    {
+        if (!_filtersChanged && _search == _lastSearch)
+        {
+            return;
+        }
+
+        _lastSearch = _search;
+        _filtersChanged = false;
+
+        var text = _search.Trim();
+        _filtered = _all.Where(e =>
+                (text.Length == 0
+                 || e.Title.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0
+                 || e.Name.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0)
+                && (_crFilter == "All" || e.CrText == _crFilter)
+                && (_typeFilter == "All" || e.Type == _typeFilter))
+            .ToList();
+
+        if (_selected != null && !_filtered.Contains(_selected))
+        {
+            _selected = null;
+        }
+    }
+
+    // --- Drawing (called from DmOverlay.OnGUI) -------------------------------------
+
+    internal static bool IsMouseOverMenu()
+    {
+        if (_resizing)
+        {
+            return true;
+        }
+
+        if (!_open)
+        {
+            return false;
+        }
+
+        var mouse = Input.mousePosition;
+        return _window.Contains(new Vector2(mouse.x, Screen.height - mouse.y));
+    }
+
+    internal static void OnGUI()
+    {
+        DrawMarks();
+
+        if (!_open)
+        {
+            return;
+        }
+
+        var e = Event.current;
+
+        if (e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape)
+        {
+            if (_openDropdown != 0)
+            {
+                _openDropdown = 0;
+            }
+            else
+            {
+                Close();
+            }
+
+            e.Use();
+            return;
+        }
+
+        EnsureStyles();
+        ApplyFiltersIfNeeded();
+
+        var width = Mathf.Min(_size.x, Screen.width - 20f);
+        var height = Mathf.Min(_size.y, Screen.height - 20f);
+        _window = new Rect((Screen.width - width) / 2f, (Screen.height - height) / 2f, width, height);
+
+        GUI.Box(_window, string.Empty);
+        GUI.Box(_window, string.Empty);
+        GUILayout.BeginArea(new Rect(_window.x + 12, _window.y + 10, _window.width - 24, _window.height - 20));
+
+        GUILayout.Label("DM - Spawn monsters", _headerStyle);
+
+        // --- Search + filters
+        GUILayout.BeginHorizontal();
+        GUI.SetNextControlName("DmSpawnSearch");
+        _search = GUILayout.TextField(_search, GUILayout.Height(30), GUILayout.ExpandWidth(true));
+
+        if (GUILayout.Button($"Challenge: {_crFilter}  ▾", GUILayout.Width(190), GUILayout.Height(30)))
+        {
+            _openDropdown = _openDropdown == 1 ? 0 : 1;
+            _dropdownScroll = Vector2.zero;
+        }
+
+        if (GUILayout.Button($"Type: {_typeFilter}  ▾", GUILayout.Width(220), GUILayout.Height(30)))
+        {
+            _openDropdown = _openDropdown == 2 ? 0 : 2;
+            _dropdownScroll = Vector2.zero;
+        }
+
+        GUILayout.EndHorizontal();
+
+        if (_focusSearch)
+        {
+            GUI.FocusControl("DmSpawnSearch");
+            _focusSearch = false;
+        }
+
+        GUILayout.Label($"{_filtered.Count} of {_all.Count} monsters");
+
+        // --- List
+        _listScroll = GUILayout.BeginScrollView(_listScroll, GUILayout.ExpandHeight(true));
+
+        foreach (var entry in _filtered)
+        {
+            var isSelected = entry == _selected;
+            var style = isSelected ? _rowSelectedStyle : _rowStyle;
+
+            GUILayout.BeginHorizontal(style, GUILayout.Height(30));
+            GUILayout.Label(entry.Title, style, GUILayout.ExpandWidth(true));
+            GUILayout.Label($"CR {entry.CrText}     {entry.Type.ToUpperInvariant()}     AC {entry.Ac}     HP {entry.Hp}",
+                _rowRightStyle, GUILayout.Width(420));
+            GUILayout.EndHorizontal();
+
+            var rowRect = GUILayoutUtility.GetLastRect();
+
+            if (_openDropdown == 0 && e.type == EventType.MouseDown && e.button == 0 && rowRect.Contains(e.mousePosition))
+            {
+                _selected = entry;
+
+                if (e.clickCount == 2)
+                {
+                    StartPlacing(oneAtATime: false);
+                }
+
+                e.Use();
+            }
+        }
+
+        GUILayout.EndScrollView();
+
+        // --- Bottom: row 1 = selection + how many; row 2 = surprise + buttons
+        GUILayout.Space(6);
+        GUILayout.BeginHorizontal();
+        GUILayout.Label(_selected == null ? "Pick a monster" : $"Selected: {_selected.Title}",
+            _labelStyle, GUILayout.ExpandWidth(true));
+        GUILayout.Label("How many:", _labelStyle, GUILayout.Width(110));
+
+        if (GUILayout.Button("-", _bigButtonStyle, GUILayout.Width(44), GUILayout.Height(32)))
+        {
+            _count = Math.Max(1, _count - 1);
+        }
+
+        GUILayout.Label(_count.ToString(CultureInfo.InvariantCulture), _countStyle, GUILayout.Width(44), GUILayout.Height(32));
+
+        if (GUILayout.Button("+", _bigButtonStyle, GUILayout.Width(44), GUILayout.Height(32)))
+        {
+            _count = Math.Min(MaxCount, _count + 1);
+        }
+
+        GUILayout.EndHorizontal();
+
+        GUILayout.Space(6);
+        GUILayout.BeginHorizontal();
+        GUILayout.Label("If outside combat:", _labelStyle, GUILayout.Width(170), GUILayout.Height(34));
+        var mode = (int)DmSpawn.CurrentMode;
+        var newMode = GUILayout.Toolbar(mode, new[] { "No surprise", "Party surprised", "Monsters surprised" },
+            _bigButtonStyle, GUILayout.Height(34), GUILayout.ExpandWidth(true));
+
+        if (newMode != mode)
+        {
+            DmSpawn.SetMode((DmSpawn.SurpriseMode)newMode);
+        }
+
+        GUILayout.Space(16);
+        GUI.enabled = _selected != null;
+
+        if (GUILayout.Button("Place all on map", _bigButtonStyle, GUILayout.Width(190), GUILayout.Height(34)))
+        {
+            StartPlacing(oneAtATime: false);
+        }
+
+        GUI.enabled = _selected != null && _count > 1;
+
+        if (GUILayout.Button("Place one at a time", _bigButtonStyle, GUILayout.Width(210), GUILayout.Height(34)))
+        {
+            StartPlacing(oneAtATime: true);
+        }
+
+        GUI.enabled = true;
+
+        if (GUILayout.Button("Close", _bigButtonStyle, GUILayout.Width(110), GUILayout.Height(34)))
+        {
+            Close();
+        }
+
+        GUILayout.Space(18); // keep clear of the resize grip
+        GUILayout.EndHorizontal();
+        GUILayout.EndArea();
+
+        // Resize grip (bottom-right corner): drag to change the window size.
+        var grip = new Rect(_window.xMax - 22, _window.yMax - 22, 20, 20);
+        GUI.Label(grip, "◢", _gripStyle);
+
+        if (e.type == EventType.MouseDown && e.button == 0 && grip.Contains(e.mousePosition))
+        {
+            _resizing = true;
+            e.Use();
+        }
+
+        DrawDropdown();
+    }
+
+    // Numbered markers on the map for spots chosen with "Place one at a time".
+    private static void DrawMarks()
+    {
+        if (!_placing || _marks.Count == 0)
+        {
+            return;
+        }
+
+        var camera = Camera.main;
+
+        if (camera == null)
+        {
+            return;
+        }
+
+        _markStyle ??= new GUIStyle(GUI.skin.box)
+        {
+            fontSize = 22,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter
+        };
+
+        for (var i = 0; i < _marks.Count; i++)
+        {
+            var cell = _marks[i];
+            var screen = camera.WorldToScreenPoint(new Vector3(cell.x + 0.5f, cell.y + 0.1f, cell.z + 0.5f));
+
+            if (screen.z <= 0)
+            {
+                continue; // behind the camera
+            }
+
+            var rect = new Rect(screen.x - 18, Screen.height - screen.y - 18, 36, 36);
+            GUI.Box(rect, (i + 1).ToString(CultureInfo.InvariantCulture), _markStyle);
+        }
+    }
+
+    private static void DrawDropdown()
+    {
+        if (_openDropdown == 0)
+        {
+            return;
+        }
+
+        var options = _openDropdown == 1 ? _crOptions : _typeOptions;
+        var x = _openDropdown == 1 ? _window.xMax - 12 - 220 - 190 - 8 : _window.xMax - 12 - 220;
+        var w = _openDropdown == 1 ? 190f : 220f;
+        var rect = new Rect(x, _window.y + 10 + 34 + 34, w, Mathf.Min(360f, options.Count * 26f + 8));
+
+        GUI.Box(rect, string.Empty);
+        GUI.Box(rect, string.Empty);
+        GUILayout.BeginArea(rect);
+        _dropdownScroll = GUILayout.BeginScrollView(_dropdownScroll);
+
+        foreach (var option in options)
+        {
+            if (GUILayout.Button(option, GUILayout.Height(24)))
+            {
+                if (_openDropdown == 1)
+                {
+                    _crFilter = option;
+                }
+                else
+                {
+                    _typeFilter = option;
+                }
+
+                _filtersChanged = true;
+                _openDropdown = 0;
+                _listScroll = Vector2.zero;
+            }
+        }
+
+        GUILayout.EndScrollView();
+        GUILayout.EndArea();
+    }
+
+    private static void EnsureStyles()
+    {
+        if (_rowStyle != null)
+        {
+            return;
+        }
+
+        _headerStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold };
+        _labelStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.MiddleLeft, wordWrap = false };
+        _bigButtonStyle = new GUIStyle(GUI.skin.button) { fontSize = 18, padding = new RectOffset(6, 6, 4, 4) };
+        _countStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+        _gripStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.LowerRight };
+
+        _rowStyle = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.MiddleLeft };
+        _rowStyle.normal.textColor = new Color(1f, 0.45f, 0.45f);
+
+        var selectedBg = new Texture2D(1, 1);
+        selectedBg.SetPixel(0, 0, new Color(0.25f, 0.35f, 0.55f, 0.9f));
+        selectedBg.Apply();
+
+        _rowSelectedStyle = new GUIStyle(_rowStyle);
+        _rowSelectedStyle.normal.background = selectedBg;
+        _rowSelectedStyle.normal.textColor = Color.white;
+
+        _rowRightStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, alignment = TextAnchor.MiddleRight };
+        _rowRightStyle.normal.textColor = new Color(0.6f, 0.75f, 0.9f);
+    }
+}
