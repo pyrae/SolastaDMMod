@@ -1,0 +1,1138 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using HarmonyLib;
+using TA;
+using UnityEngine;
+
+namespace SolastaDMMod;
+
+// DM spell tool ("Cast spell" tab of the DM menu): cast any spell in the game on any character,
+// as an invisible caster - for impromptu traps, healing, raising the dead, and so on.
+// No projectile is drawn (Pyrae, 2026-11-06): the combat log just says "X was hit by Y", and the
+// players work out where it came from. Nothing players see names the DM.
+//
+// How it works: the game's own traps apply an effect with no caster (a "environment effect":
+// the effect, a save DC, extra dice). We wrap each spell's effect in one of those and run it
+// through the game's trap code, so saves, damage, conditions and lasting effects all work the
+// game's way. The DM picks the cast level, the save DC, and whether attack-roll spells auto-hit
+// or roll d20 + a bonus against each target's AC.
+//
+// Targets: single-target spells - click characters on the map or tick them in the list.
+// Spheres / cubes / cylinders - one click for the centre. Cones / lines - click where it starts,
+// then click the direction. The game's own area outline follows the mouse.
+//
+// The cast is a synced DM command: the DM's PC works out the targets and sends their ids; every
+// PC then applies the effect on the same tick, with the same (synced) dice.
+internal static class DmSpellTool
+{
+    internal const string WrapperPrefix = "DMSpell_";
+
+    // --- Spell list -----------------------------------------------------------------------------
+
+    private sealed class Entry
+    {
+        internal SpellDefinition Spell;
+        internal string Title, School, Save, Target, LevelText;
+        internal HashSet<string> Classes = new();
+    }
+
+    private static List<Entry> _all;
+    private static List<Entry> _filtered = new();
+    private static readonly Dictionary<string, List<string>> FilterOptions = new();
+    private static readonly string[] FilterNames = { "Class", "Level", "School", "Save", "Target" };
+    private static readonly string[] FilterValues = { "All", "All", "All", "All", "All" };
+    private static int _openFilter = -1;
+    private static Rect _filterButtonRect;
+    private static string _search = string.Empty, _lastSearch;
+    private static bool _filtersChanged = true;
+    private static Vector2 _listScroll, _filterScroll;
+    private static Entry _selected;
+
+    // --- Cast settings --------------------------------------------------------------------------
+
+    private static readonly (string Label, int Dc, string Tip)[] DcChoices =
+    {
+        ("Very easy 5", 5, "Routine tasks with almost no chance of failure."),
+        ("Easy 10", 10, "Basic tasks that a regular person can accomplish about half the time."),
+        ("Medium 15", 15, "Standard challenge requiring some training or a favorable roll."),
+        ("Hard 20", 20, "Demanding tasks that require high stats, proficiency, or good luck."),
+        ("Very hard 25", 25, "Trivial only for high-level or heavily specialized heroes."),
+        ("Nearly impossible 30", 30, "Requires near-peak stats, master proficiency, and a near-perfect roll.")
+    };
+
+    private static int _castLevel = 1;
+    private static int _dcChoice = 2;          // index into DcChoices, or -1 = manual
+    private static string _manualDc = "15";
+    private static bool _rollAttack;
+    private static string _attackBonus = "5";  // remembered between sessions (PlayerPrefs)
+    private static bool _bonusLoaded;
+
+    // --- Targeting on the map -------------------------------------------------------------------
+
+    private enum Mode { None, Characters, Point, TwoPoint }
+
+    private static Mode _mode;
+    private static bool _clickReady;                 // the click that started targeting must be released first
+    private static readonly List<GameLocationCharacter> MapTargets = new();
+    private static bool _haveFirstPoint;
+    private static int3 _firstCell;
+    private static GeometricShape _shape;
+    private static GUIStyle _markStyle, _rowStyle, _rowSelectedStyle, _smallButtonStyle;
+
+    // True while a DM spell is being applied (healing and other forms then use the target as "caster").
+    internal static bool Applying;
+
+    internal static bool IsTargeting => _mode != Mode.None;
+
+    // ============================================================================================
+    // Panel (drawn inside the DM menu)
+    // ============================================================================================
+
+    internal static void DrawPanel(GUIStyle labelStyle, GUIStyle buttonStyle, float panelHeight)
+    {
+        BuildListIfNeeded();
+        LoadBonus();
+
+        var e = Event.current;
+
+        // Search + filters
+        GUILayout.BeginHorizontal();
+        GUILayout.Label("Search", labelStyle, GUILayout.Width(70));
+        _search = GUILayout.TextField(_search, GUILayout.Width(220), GUILayout.Height(30));
+        GUILayout.Space(10);
+
+        _smallButtonStyle ??= new GUIStyle(GUI.skin.button) { fontSize = 14, padding = new RectOffset(6, 6, 3, 3) };
+
+        for (var i = 0; i < FilterNames.Length; i++)
+        {
+            var text = $"{FilterNames[i]}: {FilterValues[i]} ▼";
+
+            if (GUILayout.Button(text, _smallButtonStyle, GUILayout.Height(30)))
+            {
+                _openFilter = _openFilter == i ? -1 : i;
+            }
+
+            if (e.type == EventType.Repaint && _openFilter == i)
+            {
+                _filterButtonRect = GUILayoutUtility.GetLastRect();
+            }
+        }
+
+        GUILayout.FlexibleSpace();
+        GUILayout.EndHorizontal();
+
+        if (_search != _lastSearch)
+        {
+            _lastSearch = _search;
+            _filtersChanged = true;
+        }
+
+        ApplyFiltersIfNeeded();
+
+        // While a filter list is open, nothing underneath takes clicks (they went through to the spell list).
+        GUI.enabled = _openFilter < 0;
+
+        // Spell list
+        GUILayout.Label($"{_filtered.Count} spell(s)   (Name / Level / School / Save / Target / Classes)", labelStyle);
+        var listHeight = Mathf.Max(100f, panelHeight - 360f - (DmWipe.Pending ? 140f : 0f));
+        _listScroll = GUILayout.BeginScrollView(_listScroll, GUILayout.Height(listHeight));
+
+        foreach (var entry in _filtered)
+        {
+            var row = $"{entry.Title}   |  {entry.LevelText}  |  {entry.School}  |  save: {entry.Save}  |  {entry.Target}" +
+                      $"  |  {string.Join(", ", entry.Classes.OrderBy(c => c))}";
+            _rowStyle ??= new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleLeft, fontSize = 15 };
+            _rowSelectedStyle ??= new GUIStyle(_rowStyle) { fontStyle = FontStyle.Bold };
+            var style = entry == _selected ? _rowSelectedStyle : _rowStyle;
+
+            if (GUILayout.Button((entry == _selected ? "► " : "   ") + row, style, GUILayout.Height(26)) && _openFilter < 0)
+            {
+                Select(entry);
+            }
+        }
+
+        GUILayout.EndScrollView();
+        GUILayout.Space(4);
+
+        if (_selected == null)
+        {
+            GUILayout.Label("Pick a spell from the list.", labelStyle);
+            GUI.enabled = true;
+            DrawFilterPopup();
+            return;
+        }
+
+        var spell = _selected.Spell;
+        var effect = spell.EffectDescription;
+
+        // Cast level (cantrips: caster level for damage scaling)
+        GUILayout.BeginHorizontal();
+        var isCantrip = spell.SpellLevel == 0;
+        var minLevel = isCantrip ? 1 : spell.SpellLevel;
+        var maxLevel = isCantrip ? 20 : 9;
+        GUILayout.Label(isCantrip ? "Caster level" : "Cast at level", labelStyle, GUILayout.Width(130));
+
+        if (GUILayout.Button("–", buttonStyle, GUILayout.Width(40), GUILayout.Height(30)))
+        {
+            _castLevel--;
+        }
+
+        _castLevel = Mathf.Clamp(_castLevel, minLevel, maxLevel);
+        GUILayout.Label(_castLevel.ToString(CultureInfo.InvariantCulture), labelStyle, GUILayout.Width(40));
+
+        if (GUILayout.Button("+", buttonStyle, GUILayout.Width(40), GUILayout.Height(30)))
+        {
+            _castLevel++;
+        }
+
+        _castLevel = Mathf.Clamp(_castLevel, minLevel, maxLevel);
+        GUILayout.Space(30);
+
+        // Attack roll choice (only matters for attack-roll spells, but always available)
+        GUILayout.Label("Attack:", labelStyle, GUILayout.Width(70));
+        var attack = GUILayout.Toolbar(_rollAttack ? 1 : 0, new[] { "Auto-hit", "Roll attack" }, buttonStyle,
+            GUILayout.Width(250), GUILayout.Height(30));
+        _rollAttack = attack == 1;
+
+        if (_rollAttack)
+        {
+            GUILayout.Label("d20 +", labelStyle, GUILayout.Width(55));
+            var bonus = GUILayout.TextField(_attackBonus, GUILayout.Width(50), GUILayout.Height(30));
+
+            if (bonus != _attackBonus)
+            {
+                _attackBonus = bonus;
+                SaveBonus();
+            }
+        }
+
+        GUILayout.FlexibleSpace();
+        GUILayout.EndHorizontal();
+
+        // Save DC (list with tooltips, or manual)
+        GUILayout.BeginHorizontal();
+        GUILayout.Label(effect.HasSavingThrow ? $"Save DC ({effect.SavingThrowAbility})" : "Save DC (no save)",
+            labelStyle, GUILayout.Width(200));
+
+        for (var i = 0; i < DcChoices.Length; i++)
+        {
+            var on = GUILayout.Toggle(_dcChoice == i, new GUIContent(DcChoices[i].Label, DcChoices[i].Tip), buttonStyle,
+                GUILayout.Height(30));
+
+            if (on && _dcChoice != i)
+            {
+                _dcChoice = i;
+            }
+        }
+
+        var manual = GUILayout.Toggle(_dcChoice == -1, new GUIContent("Manual", "Type any DC."), buttonStyle, GUILayout.Height(30));
+
+        if (manual && _dcChoice != -1)
+        {
+            _dcChoice = -1;
+        }
+
+        if (_dcChoice == -1)
+        {
+            _manualDc = GUILayout.TextField(_manualDc, GUILayout.Width(50), GUILayout.Height(30));
+        }
+
+        GUILayout.FlexibleSpace();
+        GUILayout.EndHorizontal();
+
+        // Tooltip line for the DC buttons
+        GUILayout.Label(string.IsNullOrEmpty(GUI.tooltip) ? " " : GUI.tooltip, labelStyle);
+
+        // Targets
+        var mode = ModeFor(effect);
+
+        GUILayout.BeginHorizontal();
+        var how = mode switch
+        {
+            Mode.Characters => "Pick targets on the map (click characters, right-click to cast)",
+            Mode.Point => "Choose area on map (click the centre)",
+            _ => "Choose area on map (click where it starts, then the direction)"
+        };
+
+        if (GUILayout.Button(how, buttonStyle, GUILayout.Height(36)))
+        {
+            StartTargeting(mode);
+        }
+
+        GUILayout.FlexibleSpace();
+        GUILayout.EndHorizontal();
+
+        GUI.enabled = true;
+        DrawFilterPopup();
+    }
+
+    private static void DrawFilterPopup()
+    {
+        if (_openFilter < 0)
+        {
+            return;
+        }
+
+        var options = FilterOptions[FilterNames[_openFilter]];
+        var rect = new Rect(_filterButtonRect.x, _filterButtonRect.yMax, Mathf.Max(220f, _filterButtonRect.width),
+            Mathf.Min(400f, options.Count * 30f + 10));
+
+        GUI.Box(rect, string.Empty);
+        GUI.Box(rect, string.Empty);
+        GUILayout.BeginArea(rect);
+        _filterScroll = GUILayout.BeginScrollView(_filterScroll);
+
+        foreach (var option in options)
+        {
+            if (GUILayout.Button(option, _smallButtonStyle, GUILayout.Height(26)))
+            {
+                FilterValues[_openFilter] = option;
+                _openFilter = -1;
+                _filtersChanged = true;
+                break;
+            }
+        }
+
+        GUILayout.EndScrollView();
+        GUILayout.EndArea();
+    }
+
+    internal static void ClosePopups() => _openFilter = -1;
+
+    private static void Select(Entry entry)
+    {
+        _selected = entry;
+        _castLevel = entry.Spell.SpellLevel == 0 ? 1 : entry.Spell.SpellLevel;
+    }
+
+    // ============================================================================================
+    // Building and filtering the list
+    // ============================================================================================
+
+    private static void BuildListIfNeeded()
+    {
+        if (_all != null)
+        {
+            return;
+        }
+
+        var classesBySpell = new Dictionary<SpellDefinition, HashSet<string>>();
+
+        foreach (var klass in DatabaseRepository.GetDatabase<CharacterClassDefinition>())
+        {
+            var className = Gui.Localize(klass.GuiPresentation.Title);
+
+            foreach (var unlock in klass.FeatureUnlocks)
+            {
+                if (unlock.FeatureDefinition is not FeatureDefinitionCastSpell cast || cast.SpellListDefinition == null)
+                {
+                    continue;
+                }
+
+                foreach (var spell in cast.SpellListDefinition.SpellsByLevel.SelectMany(l => l.Spells))
+                {
+                    if (!classesBySpell.TryGetValue(spell, out var set))
+                    {
+                        classesBySpell[spell] = set = new HashSet<string>();
+                    }
+
+                    set.Add(className);
+                }
+            }
+        }
+
+        _all = new List<Entry>();
+
+        foreach (var spell in DatabaseRepository.GetDatabase<SpellDefinition>())
+        {
+            if (spell == null || spell.EffectDescription == null)
+            {
+                continue;
+            }
+
+            var title = Gui.Localize(spell.GuiPresentation.Title);
+
+            if (string.IsNullOrWhiteSpace(title) || title.StartsWith("Spell/&", StringComparison.Ordinal))
+            {
+                title = spell.Name;
+            }
+
+            var effect = spell.EffectDescription;
+
+            _all.Add(new Entry
+            {
+                Spell = spell,
+                Title = title,
+                LevelText = spell.SpellLevel == 0 ? "Cantrip" : "Level " + spell.SpellLevel,
+                School = (spell.SchoolOfMagic ?? string.Empty).Replace("School", string.Empty),
+                Save = effect.HasSavingThrow ? (effect.SavingThrowAbility ?? "?") : "None",
+                Target = effect.IsAoE ? "Area" : "Single",
+                Classes = classesBySpell.TryGetValue(spell, out var classes) ? classes : new HashSet<string>()
+            });
+        }
+
+        _all = _all.OrderBy(x => x.Title, StringComparer.OrdinalIgnoreCase).ToList();
+
+        FilterOptions["Class"] = new[] { "All" }.Concat(_all.SelectMany(x => x.Classes).Distinct().OrderBy(x => x)).ToList();
+        FilterOptions["Level"] = new[] { "All" }.Concat(_all.Select(x => x.LevelText).Distinct()
+            .OrderBy(x => x == "Cantrip" ? 0 : int.Parse(x.Substring(6), CultureInfo.InvariantCulture))).ToList();
+        FilterOptions["School"] = new[] { "All" }.Concat(_all.Select(x => x.School).Where(x => x.Length > 0).Distinct().OrderBy(x => x)).ToList();
+        FilterOptions["Save"] = new[] { "All" }.Concat(_all.Select(x => x.Save).Distinct().OrderBy(x => x)).ToList();
+        FilterOptions["Target"] = new List<string> { "All", "Area", "Single" };
+
+        Main.Log($"Spell tool: {_all.Count} spells listed");
+    }
+
+    private static void ApplyFiltersIfNeeded()
+    {
+        if (!_filtersChanged)
+        {
+            return;
+        }
+
+        _filtersChanged = false;
+        var text = _search.Trim();
+
+        _filtered = _all.Where(x =>
+                (text.Length == 0 || x.Title.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0)
+                && (FilterValues[0] == "All" || x.Classes.Contains(FilterValues[0]))
+                && (FilterValues[1] == "All" || x.LevelText == FilterValues[1])
+                && (FilterValues[2] == "All" || x.School == FilterValues[2])
+                && (FilterValues[3] == "All" || x.Save == FilterValues[3])
+                && (FilterValues[4] == "All" || x.Target == FilterValues[4]))
+            .ToList();
+
+        if (_selected != null && !_filtered.Contains(_selected))
+        {
+            _selected = null;
+        }
+    }
+
+    // ============================================================================================
+    // Targeting on the map
+    // ============================================================================================
+
+    private static Mode ModeFor(EffectDescription effect)
+    {
+        if (!effect.IsAoE)
+        {
+            return Mode.Characters;
+        }
+
+        return effect.ShapeType switch
+        {
+            MetricsDefinitions.GeometricShapeType.Cone => Mode.TwoPoint,
+            MetricsDefinitions.GeometricShapeType.Line => Mode.TwoPoint,
+            MetricsDefinitions.GeometricShapeType.WallLine => Mode.TwoPoint,
+            MetricsDefinitions.GeometricShapeType.Sphere => Mode.Point,
+            MetricsDefinitions.GeometricShapeType.Cube => Mode.Point,
+            MetricsDefinitions.GeometricShapeType.Cylinder => Mode.Point,
+            MetricsDefinitions.GeometricShapeType.WallRing => Mode.Point,
+            _ => Mode.Characters
+        };
+    }
+
+    private static void StartTargeting(Mode mode)
+    {
+        _mode = mode;
+        _clickReady = false;
+        _haveFirstPoint = false;
+        MapTargets.Clear();
+        DmSpawnMenu.Close();
+
+        var spellName = _selected?.Title ?? "?";
+        DmOverlay.Show(mode switch
+        {
+            Mode.Characters => $"{spellName}: click characters to add/remove them, then right-click to cast (Esc cancels).",
+            Mode.Point => $"{spellName}: click the centre of the area (right-click or Esc cancels).",
+            _ => $"{spellName}: click where it starts, then click the direction (right-click or Esc cancels)."
+        });
+    }
+
+    internal static void CancelTargeting(string why)
+    {
+        if (_mode == Mode.None)
+        {
+            return;
+        }
+
+        _mode = Mode.None;
+        MapTargets.Clear();
+        _shape?.Hide();
+
+        if (why != null)
+        {
+            DmOverlay.Show(why);
+        }
+    }
+
+    // Called every frame (DmOverlay.Update).
+    internal static void Update()
+    {
+        if (_mode == Mode.None)
+        {
+            return;
+        }
+
+        if (Gui.GameLocation == null)
+        {
+            CancelTargeting(null);
+            return;
+        }
+
+        if (!_clickReady && !Input.GetMouseButton(0))
+        {
+            _clickReady = true;
+        }
+
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            CancelTargeting("Spell cancelled.");
+            return;
+        }
+
+        UpdatePreview();
+    }
+
+    // Left click on the map while targeting. Returns true if used (it must not reach the game).
+    internal static bool HandleMapClick(Cursor cursor, bool isMainClick)
+    {
+        if (_mode == Mode.None)
+        {
+            return false;
+        }
+
+        if (!isMainClick || !_clickReady)
+        {
+            return true;
+        }
+
+        if (_mode == Mode.Characters)
+        {
+            var hovered = ServiceRepository.GetService<IGameLocationSelectionService>()?.HoveredCharacters;
+            var character = hovered?.FirstOrDefault(c => c?.RulesetCharacter != null && !DmSideline.IsSidelined(c.RulesetCharacter));
+
+            if (character == null)
+            {
+                DmOverlay.Show("No character under the mouse.");
+                return true;
+            }
+
+            if (!MapTargets.Remove(character))
+            {
+                MapTargets.Add(character);
+            }
+
+            DmOverlay.Show($"{MapTargets.Count} target(s) - right-click to cast, Esc to cancel.");
+            return true;
+        }
+
+        if (cursor is not CursorLocation location || !location.HoveredLocationSectorID.IsValid)
+        {
+            DmOverlay.Show("No floor under the mouse - pick another spot.");
+            return true;
+        }
+
+        var cell = location.HoveredLocation;
+
+        if (_mode == Mode.TwoPoint && !_haveFirstPoint)
+        {
+            _haveFirstPoint = true;
+            _firstCell = cell;
+            DmOverlay.Show("Now click the direction.");
+            return true;
+        }
+
+        // Area: work out who is inside and cast.
+        ComputeArea(cell, out var origin, out var direction);
+        var affected = new List<GameLocationCharacter>();
+        var effect = _selected.Spell.EffectDescription;
+
+        ServiceRepository.GetService<IGameLocationTargetingService>().ComputeTargetsOfAreaOfEffect(
+            origin, direction, default, effect.ShapeType, RuleDefinitions.Side.Neutral, effect,
+            effect.TargetParameter, effect.TargetParameter2, affected, false, null, null, null, null, null,
+            true, effect.AffectOnlyGround);
+
+        affected.RemoveAll(c => c?.RulesetCharacter == null || DmSideline.IsSidelined(c.RulesetCharacter));
+        SendCast(affected, origin, direction);
+        CancelTargeting(null);
+        return true;
+    }
+
+    // Right click while targeting: cast on the picked characters, or cancel.
+    internal static bool HandleRightClick()
+    {
+        if (_mode == Mode.None)
+        {
+            return false;
+        }
+
+        if (_mode == Mode.Characters && MapTargets.Count > 0)
+        {
+            SendCast(MapTargets.ToList(), CellCenter(MapTargets[0]), Vector3.forward);
+            CancelTargeting(null);
+        }
+        else
+        {
+            CancelTargeting("Spell cancelled.");
+        }
+
+        return true;
+    }
+
+    private static void ComputeArea(int3 cell, out Vector3 origin, out Vector3 direction)
+    {
+        var positioning = ServiceRepository.GetService<IGameLocationPositioningService>();
+        var effect = _selected.Spell.EffectDescription;
+        origin = default;
+        direction = Vector3.forward;
+
+        if (_mode == Mode.TwoPoint)
+        {
+            origin = positioning.GetWorldPositionFromGridPosition(_firstCell);
+            var target = positioning.GetWorldPositionFromGridPosition(cell);
+            var flat = new Vector3(target.x - origin.x, 0f, target.z - origin.z);
+            direction = flat.sqrMagnitude > 0.01f ? flat.normalized : Vector3.forward;
+            return;
+        }
+
+        var aimed = positioning.GetWorldPositionFromGridPosition(cell);
+        ServiceRepository.GetService<IGameLocationTargetingService>().ComputeTargetingParameters(
+            aimed, null, default, effect.ShapeType, RuleDefinitions.RangeType.Distance, ref origin, ref direction);
+    }
+
+    // The game's own area outline, following the mouse.
+    private static void UpdatePreview()
+    {
+        if (_mode is Mode.None or Mode.Characters || _selected == null)
+        {
+            _shape?.Hide();
+            return;
+        }
+
+        if (_mode == Mode.TwoPoint && !_haveFirstPoint)
+        {
+            _shape?.Hide();
+            return;
+        }
+
+        if (!EnsureShape())
+        {
+            return;
+        }
+
+        var cursor = ServiceRepository.GetService<ICursorService>()?.CurrentCursor as CursorLocation;
+
+        if (cursor == null || !cursor.HoveredLocationSectorID.IsValid)
+        {
+            return;
+        }
+
+        ComputeArea(cursor.HoveredLocation, out var origin, out var direction);
+        var effect = _selected.Spell.EffectDescription;
+        var p1 = effect.TargetParameter;
+        var p2 = effect.TargetParameter2;
+        var tc = GameConfiguration.TargetingConfiguration;
+
+        switch (effect.ShapeType)
+        {
+            case MetricsDefinitions.GeometricShapeType.Line:
+            case MetricsDefinitions.GeometricShapeType.WallLine:
+                _shape.UpdateLinePosition(origin, direction, p1, tc.LineNormalizedRadius, tc.LineMargin, true);
+                break;
+            case MetricsDefinitions.GeometricShapeType.Cone:
+                _shape.UpdateConePosition(origin, direction, p1, tc.ConeMargin, true);
+                break;
+            case MetricsDefinitions.GeometricShapeType.Cube:
+                _shape.UpdateCubePosition_Regular(origin, p1, 1, true, true);
+                break;
+            case MetricsDefinitions.GeometricShapeType.Sphere:
+                _shape.UpdateSpherePosition(origin, p1, true);
+                break;
+            case MetricsDefinitions.GeometricShapeType.Cylinder:
+            case MetricsDefinitions.GeometricShapeType.WallRing:
+                var radius = effect.TargetType == RuleDefinitions.TargetType.CylinderWithDiameter ? p1 * 0.5f : p1;
+                _shape.UpdateCylinderPosition(origin, radius, p2, true, true);
+                break;
+            default:
+                _shape.Hide();
+                return;
+        }
+
+        _shape.SetParticleSystemStartColor(true);
+    }
+
+    private static bool EnsureShape()
+    {
+        if (_shape != null)
+        {
+            return true;
+        }
+
+        try
+        {
+            var cursor = Resources.FindObjectsOfTypeAll<CursorLocationGeometricShape>().FirstOrDefault();
+            var prefab = cursor == null ? null : Traverse.Create(cursor).Field("geometricShapePrefab").GetValue<GameObject>();
+
+            if (prefab == null)
+            {
+                Main.Log("Spell tool: area outline not available (game prefab not found)");
+                return false;
+            }
+
+            var go = UnityEngine.Object.Instantiate(prefab);
+            UnityEngine.Object.DontDestroyOnLoad(go);
+            _shape = go.GetComponent<GeometricShape>();
+            return _shape != null;
+        }
+        catch (Exception ex)
+        {
+            Main.Log("Spell tool: area outline failed: " + ex.Message);
+            return false;
+        }
+    }
+
+    // Numbered markers over picked characters.
+    internal static void OnGUI()
+    {
+        if (_mode != Mode.Characters || MapTargets.Count == 0)
+        {
+            return;
+        }
+
+        var camera = Camera.main;
+
+        if (camera == null)
+        {
+            return;
+        }
+
+        _markStyle ??= new GUIStyle(GUI.skin.box) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+
+        for (var i = 0; i < MapTargets.Count; i++)
+        {
+            var cell = MapTargets[i].LocationPosition;
+            var screen = camera.WorldToScreenPoint(new Vector3(cell.x + 0.5f, cell.y + 2.2f, cell.z + 0.5f));
+
+            if (screen.z > 0)
+            {
+                GUI.Box(new Rect(screen.x - 18, Screen.height - screen.y - 18, 36, 36),
+                    (i + 1).ToString(CultureInfo.InvariantCulture), _markStyle);
+            }
+        }
+    }
+
+    // ============================================================================================
+    // Casting (synced)
+    // ============================================================================================
+
+    private static int CurrentDc()
+    {
+        if (_dcChoice >= 0)
+        {
+            return DcChoices[_dcChoice].Dc;
+        }
+
+        return int.TryParse(_manualDc, NumberStyles.Integer, CultureInfo.InvariantCulture, out var dc) ? Mathf.Clamp(dc, 1, 40) : 15;
+    }
+
+    private static Vector3 CellCenter(GameLocationCharacter character) =>
+        character == null ? Vector3.zero
+            : ServiceRepository.GetService<IGameLocationPositioningService>().GetWorldPositionFromGridPosition(character.LocationPosition);
+
+    private static void SendCast(List<GameLocationCharacter> targets, Vector3 origin, Vector3 direction)
+    {
+        if (_selected == null)
+        {
+            return;
+        }
+
+        if (targets.Count == 0)
+        {
+            DmOverlay.Show($"{_selected.Title}: nobody in the area - nothing cast.");
+            return;
+        }
+
+        int.TryParse(_attackBonus, NumberStyles.Integer, CultureInfo.InvariantCulture, out var bonus);
+
+        DmNetwork.Send(DmNetwork.DmCommand.CastSpell,
+            _selected.Spell.Name,
+            _castLevel,
+            CurrentDc(),
+            _rollAttack,
+            bonus,
+            targets.Select(c => c.RulesetCharacter.Guid.ToString(CultureInfo.InvariantCulture)).ToArray(),
+            new[] { origin.x, origin.y, origin.z, direction.x, direction.y, direction.z });
+    }
+
+    // Runs on every PC at the scheduled tick.
+    internal static IEnumerator CastAsync(string sender, string spellName, int castLevel, int dc, bool rollAttack,
+        int bonus, string[] targetIds, float[] place)
+    {
+        try
+        {
+            Applying = true;
+            Cast(sender, spellName, castLevel, dc, rollAttack, bonus, targetIds, place);
+        }
+        catch (Exception ex)
+        {
+            Main.Log($"DM spell '{spellName}' failed: {ex}");
+            DmOverlay.Show($"DM spell failed - see the log.");
+        }
+        finally
+        {
+            Applying = false;
+        }
+
+        yield break;
+    }
+
+    private static void Cast(string sender, string spellName, int castLevel, int dc, bool rollAttack, int bonus,
+        string[] targetIds, float[] place)
+    {
+        var spell = DatabaseRepository.GetDatabase<SpellDefinition>().GetElement(spellName, true);
+        var wrapper = DmSpellEffects.GetWrapper(spell);
+
+        if (spell == null || wrapper == null)
+        {
+            Main.Log($"DM spell: unknown spell '{spellName}'");
+            return;
+        }
+
+        var ids = new HashSet<ulong>(targetIds.Select(id => ulong.Parse(id, CultureInfo.InvariantCulture)));
+        var service = ServiceRepository.GetService<IGameLocationCharacterService>();
+        var targets = service.PartyCharacters.Concat(service.GuestCharacters).Concat(service.AllValidEntities)
+            .Where(c => c?.RulesetCharacter != null && ids.Contains(c.RulesetCharacter.Guid))
+            .Distinct()
+            .OrderBy(c => c.RulesetCharacter.Guid)   // same order on every PC
+            .ToList();
+
+        var effect = spell.EffectDescription;
+        var advancement = effect.EffectAdvancement;
+        var addDice = advancement == null ? 0
+            : spell.SpellLevel == 0 ? advancement.ComputeAdditionalDiceByCasterLevel(castLevel)
+            : advancement.ComputeAdditionalDiceBySlotDelta(castLevel - spell.SpellLevel);
+
+        var title = Gui.Localize(spell.GuiPresentation.Title);
+        var hits = new List<GameLocationCharacter>();
+        var crits = new List<GameLocationCharacter>();
+        var report = new StringBuilder($"DM spell {title} (level {castLevel}, DC {dc}) by {sender}:");
+
+        foreach (var target in targets)
+        {
+            if (!rollAttack)
+            {
+                hits.Add(target);
+                continue;
+            }
+
+            var roll = RuleDefinitions.RollDie(RuleDefinitions.DieType.D20, RuleDefinitions.AdvantageType.None, out _, out _);
+            var ac = target.RulesetCharacter.GetAttribute(AttributeDefinitions.ArmorClass, true)?.CurrentValue ?? 10;
+            var total = roll + bonus;
+            var result = roll == 20 ? "CRIT" : roll == 1 ? "miss (natural 1)" : total >= ac ? "hit" : "miss";
+            report.Append($" {target.Name} (AC {ac}) rolled {roll}+{bonus}={total} {result};");
+            ConsoleLine($"{title} attack on {target.Name}: rolled {roll} + {bonus} = {total} vs AC {ac} - {result.ToUpperInvariant()}");
+
+            if (roll == 20)
+            {
+                crits.Add(target);
+            }
+            else if (roll != 1 && total >= ac)
+            {
+                hits.Add(target);
+            }
+        }
+
+        if (!rollAttack)
+        {
+            report.Append($" {string.Join(", ", targets.Select(t => t.Name))}");
+        }
+
+        // Raise-the-dead spells: say why one won't work (alive, or dead too long - e.g. Revivify is 1 minute).
+        var revive = effect.EffectForms.FirstOrDefault(f => f.FormType == EffectForm.EffectFormType.Revive)?.ReviveForm;
+
+        if (revive != null)
+        {
+            var now = ServiceRepository.GetService<IGameService>()?.Game?.GameCampaign?.GameTime?.GetTimeCode() ?? 0;
+
+            foreach (var target in targets)
+            {
+                var ruleset = target.RulesetCharacter;
+                var line = !ruleset.IsDead ? $"{target.Name} is not dead - nothing to revive."
+                    : revive.MaxSecondsSinceDeath > 0 && now - ruleset.TimeOfDeath > revive.MaxSecondsSinceDeath
+                        ? $"{target.Name} has been dead {now - ruleset.TimeOfDeath} s - too late for {title} (limit {revive.MaxSecondsSinceDeath} s)."
+                        : null;
+
+                if (line != null)
+                {
+                    Main.Log("DM spell: " + line);
+                    ConsoleLine(title + ": " + line);
+
+                    if (DmNetwork.IsHost)
+                    {
+                        DmOverlay.Show(line);
+                    }
+                }
+            }
+        }
+
+        Main.Log(report.ToString());
+        // The summary names the DM - show it on the DM's screen only (players just see the combat log).
+        if (DmNetwork.IsHost)
+        {
+            DmOverlay.Show(report.ToString());
+        }
+
+        var origin = new Vector3(place[0], place[1], place[2]);
+        var direction = new Vector3(place[3], place[4], place[5]);
+        var cell = new int3(Mathf.FloorToInt(origin.x), Mathf.FloorToInt(origin.y), Mathf.FloorToInt(origin.z));
+
+        PlayAreaVisual(effect, title, origin, direction);
+        Trigger(wrapper, hits, addDice, dc, cell);
+
+        if (crits.Count > 0)
+        {
+            // Critical hit: roll the spell's damage dice twice.
+            var baseDice = effect.EffectForms.FirstOrDefault(f => f.FormType == EffectForm.EffectFormType.Damage)?.DamageForm?.DiceNumber ?? 0;
+            Trigger(wrapper, crits, addDice + baseDice, dc, cell);
+        }
+
+        // Plain "who was hit by what" lines - no caster named (Pyrae: the players work out where it came
+        // from). Only where the game's own lines never name the spell: not for spells with a saving
+        // throw (the save line names it) and not after a rolled attack (our attack line names it).
+        var hurts = effect.EffectForms.Any(f => f.FormType == EffectForm.EffectFormType.Damage);
+
+        if (!rollAttack && !(hurts && effect.HasSavingThrow))
+        {
+            var verb = hurts ? "was hit by" : "was affected by";
+
+            foreach (var target in hits)
+            {
+                ConsoleLine($"{target.Name} {verb} {title}.");
+            }
+        }
+
+        foreach (var target in crits)
+        {
+            ConsoleLine($"{target.Name} took a critical hit from {title}!");
+        }
+    }
+
+    // A line in the game's own combat log (every PC writes it, so everyone sees it).
+    private static void ConsoleLine(string text)
+    {
+        try
+        {
+            ServiceRepository.GetService<IGameService>()?.Game?.GameConsole?.LogSimpleLine(text);
+        }
+        catch (Exception ex)
+        {
+            Main.Log("Combat log line failed: " + ex.Message);
+        }
+    }
+
+    // The spell's own area effect (Fireball's blast, Burning Hands' flames) - normally started from
+    // the caster's cast, which we don't have.
+    private static void PlayAreaVisual(EffectDescription effect, string title, Vector3 origin, Vector3 direction)
+    {
+        if (!effect.IsAoE)
+        {
+            return;
+        }
+
+        try
+        {
+            var zone = effect.EffectParticleParameters?.ZoneParticle;
+
+            if (zone == null)
+            {
+                return;
+            }
+
+            var positioning = ServiceRepository.GetService<IGameLocationPositioningService>();
+            var parameters = new ParticleSentParameters
+            {
+                Source = title,
+                ImpactPoint = origin,
+                Origin = origin,
+                Direction = direction,
+                ImpactRotation = Quaternion.LookRotation(direction.sqrMagnitude > 0.01f ? direction : Vector3.forward),
+                ImpactPlanePoint = positioning.GetImpactPlanePosition(origin),
+                Duration = 1f,
+                ComputedTargetParameter = effect.TargetParameter
+            };
+
+            WorldLocationPoolManager.GetElement(zone, activeState: true).GetComponent<ParticleSetup>().Setup(parameters);
+        }
+        catch (Exception ex)
+        {
+            Main.Log("DM spell area visual failed (effect still applied): " + ex.Message);
+        }
+    }
+
+    private static void Trigger(EnvironmentEffectDefinition wrapper, List<GameLocationCharacter> targets, int addDice, int dc, int3 cell)
+    {
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        if (ServiceRepository.GetService<IGameLocationEnvironmentService>() is not GameLocationEnvironmentManager environment)
+        {
+            Main.Log("DM spell: environment service missing");
+            return;
+        }
+
+        var effect = ServiceRepository.GetService<IRulesetImplementationService>().InstantiateEffectEnvironment(
+            null, wrapper, dc, addDice, false, default, cell, "DMSpell", false);
+
+        var affected = Traverse.Create(environment).Field("affectedCharacters").GetValue<List<GameLocationCharacter>>();
+        affected.Clear();
+        affected.AddRange(targets);
+
+        // Visuals: the game plays the effect's particles at this spot.
+        try
+        {
+            var origin = ServiceRepository.GetService<IGameLocationPositioningService>().GetWorldPositionFromGridPosition(cell);
+            environment.EnvironmentEffectTriggered?.Invoke(effect, origin);
+        }
+        catch (Exception ex)
+        {
+            Main.Log("DM spell visuals failed (effect still applied): " + ex.Message);
+        }
+
+        AccessTools.Method(typeof(GameLocationEnvironmentManager), "TriggerEnvironmentEffect", new[] { typeof(RulesetEffectEnvironment) })
+            .Invoke(environment, new object[] { effect });
+    }
+
+    // --- Remembered attack bonus ----------------------------------------------------------------
+
+    private static void LoadBonus()
+    {
+        if (_bonusLoaded)
+        {
+            return;
+        }
+
+        _bonusLoaded = true;
+        _attackBonus = PlayerPrefs.GetString("SolastaDMMod.Spell.AttackBonus", "5");
+    }
+
+    private static void SaveBonus()
+    {
+        PlayerPrefs.SetString("SolastaDMMod.Spell.AttackBonus", _attackBonus);
+        PlayerPrefs.Save();
+    }
+}
+
+// One "trap" effect per spell, registered in the game's database so lasting effects survive
+// save and reload (the save refers to them by name).
+internal static class DmSpellEffects
+{
+    private static bool _registered;
+    private static readonly Dictionary<string, EnvironmentEffectDefinition> Wrappers = new();
+
+    internal static EnvironmentEffectDefinition GetWrapper(SpellDefinition spell)
+    {
+        if (spell == null)
+        {
+            return null;
+        }
+
+        RegisterAll();
+        return Wrappers.TryGetValue(spell.Name, out var wrapper) ? wrapper : null;
+    }
+
+    internal static void RegisterAll()
+    {
+        if (_registered)
+        {
+            return;
+        }
+
+        var spells = DatabaseRepository.GetDatabase<SpellDefinition>();
+        var db = DatabaseRepository.GetDatabase<EnvironmentEffectDefinition>();
+
+        if (spells == null || db == null)
+        {
+            return; // database not loaded yet
+        }
+
+        _registered = true;
+        var count = 0;
+
+        foreach (var spell in spells)
+        {
+            if (spell?.EffectDescription == null)
+            {
+                continue;
+            }
+
+            var name = DmSpellTool.WrapperPrefix + spell.Name;
+
+            if (db.TryGetElement(name, out var existing))
+            {
+                Wrappers[spell.Name] = existing;
+                continue;
+            }
+
+            var wrapper = ScriptableObject.CreateInstance<EnvironmentEffectDefinition>();
+            wrapper.name = name;
+            Traverse.Create(wrapper).Field("guid").SetValue(MakeGuid(name));
+            Traverse.Create(wrapper).Field("guiPresentation").SetValue(spell.GuiPresentation);
+            Traverse.Create(wrapper).Field("effectDescription").SetValue(spell.EffectDescription);
+            db.Add(wrapper);
+            Wrappers[spell.Name] = wrapper;
+            count++;
+        }
+
+        Main.Log($"Spell tool: registered {count} DM spell effects");
+    }
+
+    // Same id for the same spell on every PC and in every session.
+    private static string MakeGuid(string name)
+    {
+        using var md5 = MD5.Create();
+        return new Guid(md5.ComputeHash(Encoding.UTF8.GetBytes("SolastaDMMod/" + name))).ToString();
+    }
+}
+
+// Register the spell effects once the game database (and UB's spells) is loaded.
+[HarmonyPatch(typeof(GameManager), nameof(GameManager.BindPostDatabase))]
+internal static class DmSpellEffectsRegisterPatch
+{
+    private static void Postfix()
+    {
+        try
+        {
+            DmSpellEffects.RegisterAll();
+        }
+        catch (Exception ex)
+        {
+            Main.Log("Spell tool: registering effects failed: " + ex);
+        }
+    }
+}
+
+// Healing (and a few other effect types) read the caster's details and crashed with no caster.
+// While a DM spell applies, non-damage forms get the target itself as the "caster" (it adds
+// nothing: no ability modifier, as Pyrae chose). Damage keeps no caster.
+[HarmonyPatch(typeof(RulesetImplementationManager), nameof(RulesetImplementationManager.ApplyEffectForm))]
+internal static class DmSpellCasterForFormsPatch
+{
+    private static void Prefix(EffectForm effectForm, ref RulesetImplementationDefinitions.ApplyFormsParams formsParams)
+    {
+        if (!DmSpellTool.Applying || formsParams.sourceCharacter != null || effectForm == null
+            || effectForm.FormType == EffectForm.EffectFormType.Damage)
+        {
+            return;
+        }
+
+        formsParams.sourceCharacter = formsParams.targetCharacter as RulesetCharacter;
+    }
+}

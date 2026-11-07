@@ -32,6 +32,7 @@ internal sealed class DmOverlay : MonoBehaviour
 
         DmSpawnMenu.Update();
         DmToolbar.Update();
+        DmSpellTool.Update();
         DmDiagnostics.Update();
         DmCamera.Update();
 
@@ -72,6 +73,7 @@ internal sealed class DmOverlay : MonoBehaviour
     {
         DmSpawnMenu.OnGUI();
         DmToolbar.OnGUI();
+        DmSpellTool.OnGUI();
 
         if (DmPause.IsPaused)
         {

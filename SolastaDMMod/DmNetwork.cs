@@ -27,7 +27,8 @@ internal sealed class DmNetwork : IOnEventCallback
         SpawnMonster = 2,
         SetPause = 3,
         SetSidelined = 4,
-        WipeDecision = 5
+        WipeDecision = 5,
+        CastSpell = 6
     }
 
     private static readonly DmNetwork Instance = new();
@@ -124,6 +125,8 @@ internal sealed class DmNetwork : IOnEventCallback
                 DmCommand.SetPause => DmPause.SetPausedAsync(sender, (bool)data[3]),
                 DmCommand.SetSidelined => DmSideline.SetAsync(sender, (long)data[3], (bool)data[4]),
                 DmCommand.WipeDecision => DmWipe.DecideAsync(sender, (bool)data[3]),
+                DmCommand.CastSpell => DmSpellTool.CastAsync(sender, (string)data[3], (int)data[4], (int)data[5],
+                    (bool)data[6], (int)data[7], (string[])data[8], (float[])data[9]),
                 _ => null
             };
 

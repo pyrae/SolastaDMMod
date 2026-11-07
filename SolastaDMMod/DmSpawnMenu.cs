@@ -588,9 +588,16 @@ internal static class DmSpawnMenu
 
         GUILayout.BeginArea(new Rect(_window.x + 12, _window.y + TitleHeight + 8, _window.width - 24, _window.height - TitleHeight - 18));
 
-        // Tabs: Spawn monsters | Party
-        _tab = GUILayout.Toolbar(_tab, new[] { "Spawn monsters", "Party" }, _bigButtonStyle,
-            GUILayout.Width(420), GUILayout.Height(36));
+        // Tabs: Spawn monsters | Party | Cast spell
+        var newTab = GUILayout.Toolbar(_tab, new[] { "Spawn monsters", "Party", "Cast spell" }, _bigButtonStyle,
+            GUILayout.Width(630), GUILayout.Height(36));
+
+        if (newTab != _tab)
+        {
+            _tab = newTab;
+            _openDropdown = 0;
+            DmSpellTool.ClosePopups();
+        }
         GUILayout.Space(6);
 
         // Party wipe: Continue / Game over, on every tab while a wipe is pending.
@@ -598,6 +605,25 @@ internal static class DmSpawnMenu
         {
             DmWipe.DrawPanel(_labelStyle, _bigButtonStyle);
             GUILayout.Space(8);
+        }
+
+        if (_tab == 2)
+        {
+            DmSpellTool.DrawPanel(_labelStyle, _bigButtonStyle, _window.height - TitleHeight - 18);
+
+            GUILayout.BeginHorizontal();
+            GUILayout.FlexibleSpace();
+
+            if (GUILayout.Button("Close", _bigButtonStyle, GUILayout.Width(110), GUILayout.Height(34)))
+            {
+                Close();
+            }
+
+            GUILayout.Space(18);
+            GUILayout.EndHorizontal();
+            GUILayout.EndArea();
+            DrawResizeGrip(e);
+            return;
         }
 
         if (_tab == 1)
