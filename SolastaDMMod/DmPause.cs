@@ -83,6 +83,14 @@ internal static class DmPause
     internal static IEnumerator SetPausedAsync(string sender, bool paused)
     {
         // Unpausing during a party wipe means Game over (Pyrae, 2026-11-06).
+        // Unpausing during a surprise choice means "Let the game decide".
+        if (!paused && DmSurprise.Pending)
+        {
+            Main.Log($"{sender} unpaused during a surprise choice - the game decides");
+            DmSurprise.Apply(sender, DmSurprise.Choice.LetGameDecide);
+            yield break;
+        }
+
         if (!paused && DmWipe.Pending)
         {
             Main.Log($"{sender} unpaused during a party wipe - treated as Game over");
@@ -95,16 +103,36 @@ internal static class DmPause
         if (paused)
         {
             Main.Log($"PAUSED by {sender}");
-            DmOverlay.Show($"Game paused by the DM ({sender}).");
         }
         else
         {
             Main.Log($"RESUMED by {sender}; sending {Held.Count} held command(s)");
-            DmOverlay.Show($"Game resumed by the DM ({sender}).");
             SendHeld();
         }
 
         yield break;
+    }
+
+    // Surprise choice (DmSurprise): every PC reaches it on the same tick, so each pauses itself.
+    internal static void PauseFor(string reason)
+    {
+        IsPaused = true;
+        Main.Log($"PAUSED ({reason})");
+    }
+
+    internal static void ResumeAfter(string reason, bool sendHeld)
+    {
+        IsPaused = false;
+        Main.Log($"RESUMED after {reason}; {(sendHeld ? "sending" : "dropping")} {Held.Count} held command(s)");
+
+        if (sendHeld)
+        {
+            SendHeld();
+        }
+        else
+        {
+            Held.Clear();
+        }
     }
 
     // Party wipe (DmWipe): pause on this PC right away. Every PC reaches the wipe at the same
@@ -181,6 +209,17 @@ internal static class DmPause
             return true;
         }
 
+        // End Turn: the button hides the hero's action panel as it sends this, so throwing it away
+        // left the hero stuck with no panel (Pyrae, 2026-11-07). The button is now blocked while paused
+        // (patch below); if one still gets here, hold it and end the turn on unpause.
+        if (name == "EndTurn")
+        {
+            Held.Enqueue((name, send));
+            Main.Log($"Held player 'EndTurn' while paused ({Held.Count} waiting)");
+            DmOverlay.Show("Paused by the DM - the turn will end when the game resumes.");
+            return true;
+        }
+
         // Something is waiting for this action's result (a callback was passed): hold it.
         if (args.Any(arg => arg is Delegate))
         {
@@ -241,5 +280,44 @@ internal static class DmPauseBlockCommandsPatch
 
         // false = skip the original (don't send now); true = send as normal.
         return !blocked;
+    }
+}
+
+// Outside combat, monster AI is not sent as commands: every PC runs it itself, in lockstep, each
+// game step (AiLocationManager). So the command hold above never stopped patrols or monsters
+// walking up (Pyrae's v0.11.1 test: goblins moved and attacked during the surprise choice).
+// While paused and not in combat, skip that AI step on every PC. Pauses start and end on the same
+// game tick everywhere, so every PC skips the same steps. Actions already under way still finish.
+// In combat nothing changes (monster turns are held as before).
+[HarmonyPatch(typeof(AiLocationManager), "UpdateImpl")]
+internal static class DmPauseFreezeExplorationAiPatch
+{
+    private static bool Prefix()
+    {
+        if (!DmPause.IsPaused)
+        {
+            return true;
+        }
+
+        var battle = ServiceRepository.GetService<IGameLocationBattleService>();
+        return battle is { IsBattleInProgress: true };
+    }
+}
+
+// End Turn button / hotkey while paused: do nothing (the panel stays, try again after unpausing).
+// The game hides the action panel in the same click that sends End Turn, so the click must be
+// stopped before that, not at the command.
+[HarmonyPatch(typeof(CharacterControlPanelBattle), nameof(CharacterControlPanelBattle.OnEndTurnCb))]
+internal static class DmPauseBlockEndTurnButtonPatch
+{
+    private static bool Prefix()
+    {
+        if (!DmPause.IsPaused)
+        {
+            return true;
+        }
+
+        DmOverlay.Show("Paused by the DM - End Turn ignored. Try again after the game resumes.");
+        return false;
     }
 }

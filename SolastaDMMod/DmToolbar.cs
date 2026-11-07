@@ -107,6 +107,7 @@ internal static class DmToolbar
 
         var pauseText = !DmPause.IsPaused ? "Pause"
             : DmWipe.Pending ? "Resume\n= Game over"
+            : DmSurprise.Pending ? "Resume\n= game decides"
             : "Resume";
 
         if (GUI.Button(new Rect(area.x + half + 6, area.y, half, area.height), pauseText, _buttonStyle))

@@ -139,7 +139,7 @@ internal static class DmSpellTool
 
         // Spell list
         GUILayout.Label($"{_filtered.Count} spell(s)   (Name / Level / School / Save / Target / Classes)", labelStyle);
-        var listHeight = Mathf.Max(100f, panelHeight - 360f - (DmWipe.Pending ? 140f : 0f));
+        var listHeight = Mathf.Max(100f, panelHeight - 360f - (DmWipe.Pending || DmSurprise.Pending ? 140f : 0f));
         _listScroll = GUILayout.BeginScrollView(_listScroll, GUILayout.Height(listHeight));
 
         foreach (var entry in _filtered)

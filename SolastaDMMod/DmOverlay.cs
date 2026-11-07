@@ -9,12 +9,16 @@ internal sealed class DmOverlay : MonoBehaviour
 
     private static string _message;
     private static float _hideAt;
-    private GUIStyle _style;
-    private GUIStyle _bannerStyle;
+    private GUIStyle _textStyle;
 
-    internal static void Show(string message)
+    private static DisplaySettings? _preview;     // "Preview here" in Settings: show with the players' look
+
+    internal static void Show(string message) => Show(message, null);
+
+    internal static void Show(string message, DisplaySettings? preview)
     {
         _message = message;
+        _preview = preview;
         _hideAt = Time.realtimeSinceStartup + ShowSeconds;
     }
 
@@ -28,11 +32,15 @@ internal sealed class DmOverlay : MonoBehaviour
             DmPause.ResetLocal();
             DmSpawnMenu.ResetLocal();
             DmWipe.ResetLocal();
+            DmSurprise.ResetLocal();
         }
 
         DmSpawnMenu.Update();
         DmToolbar.Update();
         DmSpellTool.Update();
+        DmTeleport.Update();
+        DmSettings.Update();
+        DmSurprise.Update();
         DmDiagnostics.Update();
         DmCamera.Update();
 
@@ -74,34 +82,58 @@ internal sealed class DmOverlay : MonoBehaviour
         DmSpawnMenu.OnGUI();
         DmToolbar.OnGUI();
         DmSpellTool.OnGUI();
+        DmTeleport.OnGUI();
+
+        // Look of the top-of-screen messages: DM menu -> Settings (players' PCs get the DM's choice).
+        var showMessage = !string.IsNullOrEmpty(_message) && Time.realtimeSinceStartup <= _hideAt;
+        var settings = showMessage && _preview.HasValue ? _preview.Value : DmSettings.Current;
+        var y = 40f;
+
+        if (showMessage)
+        {
+            y += DrawBox(_message, 22f, 900f, 70f, settings, y, bold: false) + 10f;
+        }
 
         if (DmPause.IsPaused)
         {
-            _bannerStyle ??= new GUIStyle(GUI.skin.box)
-            {
-                fontSize = 30,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter
-            };
-
-            var bannerWidth = Mathf.Min(520f, Screen.width - 40f);
-            GUI.Box(new Rect((Screen.width - bannerWidth) / 2f, 120f, bannerWidth, 56f),
-                DmWipe.Pending ? "PARTY WIPE - DM DECIDING" : "PAUSED BY DM", _bannerStyle);
+            DrawBox(DmWipe.Pending ? "PARTY WIPE - DM DECIDING" : DmSurprise.Pending ? "MONSTERS SPOTTED - DM DECIDING" : "PAUSED BY DM", 30f, 520f, 56f, settings, y, bold: true);
         }
+    }
 
-        if (string.IsNullOrEmpty(_message) || Time.realtimeSinceStartup > _hideAt)
+    // Box and text drawn separately, each with its own size and opacity. The box grows taller if
+    // the text needs more room, so text is never cut off. Returns the box height.
+    private float DrawBox(string text, float baseFont, float baseWidth, float baseHeight, DisplaySettings s, float y, bool bold)
+    {
+        _textStyle ??= new GUIStyle(GUI.skin.label)
         {
-            return;
-        }
-
-        _style ??= new GUIStyle(GUI.skin.box)
-        {
-            fontSize = 22,
             alignment = TextAnchor.MiddleCenter,
             wordWrap = true
         };
 
-        var width = Mathf.Min(900f, Screen.width - 40f);
-        GUI.Box(new Rect((Screen.width - width) / 2f, 40f, width, 70f), _message, _style);
+        _textStyle.normal.textColor = GUI.skin.box.normal.textColor;
+        _textStyle.fontSize = Mathf.RoundToInt(baseFont * s.TextScale);
+        _textStyle.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
+
+        var width = Mathf.Min(baseWidth * s.BoxScale, Screen.width - 40f);
+        var textHeight = _textStyle.CalcHeight(new GUIContent(text), width - 16f) + 12f;
+        var height = Mathf.Max(baseHeight * s.BoxScale, textHeight);
+        var rect = new Rect((Screen.width - width) / 2f, y, width, height);
+
+        var oldColor = GUI.color;
+
+        if (s.BoxOpacity > 0f)
+        {
+            // The game's box image is see-through, so paint a solid dark background first:
+            // at 100% the box is fully solid.
+            GUI.color = new Color(0.07f, 0.07f, 0.09f, s.BoxOpacity);
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            GUI.color = new Color(oldColor.r, oldColor.g, oldColor.b, s.BoxOpacity);
+            GUI.Box(rect, string.Empty);   // the frame
+        }
+
+        GUI.color = new Color(oldColor.r, oldColor.g, oldColor.b, s.TextOpacity);
+        GUI.Label(new Rect(rect.x + 8f, rect.y, rect.width - 16f, rect.height), text, _textStyle);
+        GUI.color = oldColor;
+        return height;
     }
 }

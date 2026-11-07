@@ -13,6 +13,7 @@ internal static class DmInputMainClickPatch
     private static bool Prefix(CursorManager __instance) =>
         !DmToolbar.IsMouseOver()
         && !DmSpellTool.HandleMapClick(__instance.CurrentCursor, isMainClick: true)
+        && !DmTeleport.HandleMapClick(__instance.CurrentCursor, isMainClick: true)
         && !DmSpawnMenu.HandleMapClick(__instance.CurrentCursor, isMainClick: true)
         && !DmPause.ShouldIgnoreClick(__instance.CurrentCursor);
 }
@@ -23,6 +24,7 @@ internal static class DmInputMainReleasePatch
     private static bool Prefix(CursorManager __instance) =>
         !DmToolbar.IsMouseOver()
         && !DmSpellTool.HandleMapClick(__instance.CurrentCursor, isMainClick: false)
+        && !DmTeleport.HandleMapClick(__instance.CurrentCursor, isMainClick: false)
         && !DmSpawnMenu.HandleMapClick(__instance.CurrentCursor, isMainClick: false)
         && !DmPause.ShouldIgnoreClick(__instance.CurrentCursor);
 }
@@ -33,6 +35,7 @@ internal static class DmInputRightClickPatch
     private static bool Prefix(CursorManager __instance) =>
         !DmToolbar.IsMouseOver()
         && !DmSpellTool.HandleRightClick()
+        && !DmTeleport.HandleRightClick()
         && !DmSpawnMenu.HandleRightClick()
         && !DmPause.ShouldIgnoreClick(__instance.CurrentCursor);
 }
@@ -51,11 +54,11 @@ internal static class DmInputScrollPatch
 [HarmonyPatch(typeof(CursorManager), nameof(CursorManager.OnArmMainPointer))]
 internal static class DmInputMainPressPatch
 {
-    private static bool Prefix() => !(DmSpawnMenu.IsOpen || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmToolbar.IsMouseOver());
+    private static bool Prefix() => !(DmSpawnMenu.IsOpen || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmToolbar.IsMouseOver());
 }
 
 [HarmonyPatch(typeof(CursorManager), nameof(CursorManager.OnDragMainPointer))]
 internal static class DmInputMainDragPatch
 {
-    private static bool Prefix() => !(DmSpawnMenu.IsOpen || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmToolbar.IsMouseOver());
+    private static bool Prefix() => !(DmSpawnMenu.IsOpen || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmToolbar.IsMouseOver());
 }

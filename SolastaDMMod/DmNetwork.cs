@@ -28,7 +28,11 @@ internal sealed class DmNetwork : IOnEventCallback
         SetPause = 3,
         SetSidelined = 4,
         WipeDecision = 5,
-        CastSpell = 6
+        CastSpell = 6,
+        TeleportCharacters = 7,
+        DisplaySettings = 8,
+        SurpriseSpotted = 9,
+        SurpriseChoice = 10
     }
 
     private static readonly DmNetwork Instance = new();
@@ -116,6 +120,13 @@ internal sealed class DmNetwork : IOnEventCallback
 
             Main.Log($"RECEIVED {command} from {sender} for tick {tick} (local tick now {net.Tick.LocalTick})");
 
+            // Display settings only change how messages look - applied at once, not on a game tick.
+            if (command == DmCommand.DisplaySettings)
+            {
+                DmSettings.OnReceived((float[])data[3], (bool)data[4]);
+                return;
+            }
+
             IEnumerator work = command switch
             {
                 DmCommand.Ping => PingAsync(net, tick, sender, (int)data[3]),
@@ -127,6 +138,9 @@ internal sealed class DmNetwork : IOnEventCallback
                 DmCommand.WipeDecision => DmWipe.DecideAsync(sender, (bool)data[3]),
                 DmCommand.CastSpell => DmSpellTool.CastAsync(sender, (string)data[3], (int)data[4], (int)data[5],
                     (bool)data[6], (int)data[7], (string[])data[8], (float[])data[9]),
+                DmCommand.TeleportCharacters => DmTeleport.TeleportAsync(sender, (string[])data[3], (int[])data[4], (int)data[5]),
+                DmCommand.SurpriseSpotted => DmSurprise.SpottedAsync(sender, (long)data[3], (long)data[4]),
+                DmCommand.SurpriseChoice => DmSurprise.ChoiceAsync(sender, (int)data[3]),
                 _ => null
             };
 

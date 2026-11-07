@@ -43,7 +43,7 @@ internal static class DmSpawnMenu
     private static string _typeFilter = "All";
     private static bool _filtersChanged = true;
     private static int _openDropdown;            // 0 none, 1 CR, 2 type
-    private static int _tab;                     // 0 = Spawn monsters, 1 = Party
+    private static int _tab;                     // 0 Spawn monsters, 1 Party, 2 Cast spell, 3 Teleport, 4 Settings
     private static Vector2 _listScroll;
     private static Vector2 _dropdownScroll;
     private static Entry _selected;
@@ -125,6 +125,20 @@ internal static class DmSpawnMenu
         }
 
         _tab = tab;
+    }
+
+    // Opens the menu on whatever tab was last used (surprise choice).
+    internal static void OpenKeepTab()
+    {
+        if (_placing)
+        {
+            Close();
+        }
+
+        if (!_open)
+        {
+            Toggle();
+        }
     }
 
     internal static void Close()
@@ -588,9 +602,9 @@ internal static class DmSpawnMenu
 
         GUILayout.BeginArea(new Rect(_window.x + 12, _window.y + TitleHeight + 8, _window.width - 24, _window.height - TitleHeight - 18));
 
-        // Tabs: Spawn monsters | Party | Cast spell
-        var newTab = GUILayout.Toolbar(_tab, new[] { "Spawn monsters", "Party", "Cast spell" }, _bigButtonStyle,
-            GUILayout.Width(630), GUILayout.Height(36));
+        // Tabs: Spawn monsters | Party | Cast spell | Teleport | Settings
+        var newTab = GUILayout.Toolbar(_tab, new[] { "Spawn monsters", "Party", "Cast spell", "Teleport", "Settings" }, _bigButtonStyle,
+            GUILayout.Width(1040), GUILayout.Height(36));
 
         if (newTab != _tab)
         {
@@ -605,6 +619,42 @@ internal static class DmSpawnMenu
         {
             DmWipe.DrawPanel(_labelStyle, _bigButtonStyle);
             GUILayout.Space(8);
+        }
+
+        // Surprise choice: on every tab while it is pending.
+        if (DmSurprise.Pending)
+        {
+            DmSurprise.DrawPanel(_labelStyle, _bigButtonStyle);
+            GUILayout.Space(8);
+        }
+
+        if (_tab is 3 or 4)
+        {
+            _openDropdown = 0;
+
+            if (_tab == 3)
+            {
+                DmTeleport.DrawPanel(_labelStyle, _bigButtonStyle);
+            }
+            else
+            {
+                DmSettings.DrawPanel(_labelStyle, _bigButtonStyle);
+            }
+
+            GUILayout.FlexibleSpace();
+            GUILayout.BeginHorizontal();
+            GUILayout.FlexibleSpace();
+
+            if (GUILayout.Button("Close", _bigButtonStyle, GUILayout.Width(110), GUILayout.Height(34)))
+            {
+                Close();
+            }
+
+            GUILayout.Space(18);
+            GUILayout.EndHorizontal();
+            GUILayout.EndArea();
+            DrawResizeGrip(e);
+            return;
         }
 
         if (_tab == 2)
