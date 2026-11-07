@@ -104,6 +104,22 @@ internal static class DmSpawnMenu
         DisableGameKeys();
     }
 
+    // Opens the menu on a given tab (0 = Spawn monsters, 1 = Party); used by the party wipe.
+    internal static void OpenOnTab(int tab)
+    {
+        if (_placing)
+        {
+            Close();
+        }
+
+        if (!_open)
+        {
+            Toggle();
+        }
+
+        _tab = tab;
+    }
+
     internal static void Close()
     {
         _open = false;
@@ -533,6 +549,13 @@ internal static class DmSpawnMenu
         _tab = GUILayout.Toolbar(_tab, new[] { "Spawn monsters", "Party" }, _bigButtonStyle,
             GUILayout.Width(420), GUILayout.Height(36));
         GUILayout.Space(6);
+
+        // Party wipe: Continue / Game over, on every tab while a wipe is pending.
+        if (DmWipe.Pending)
+        {
+            DmWipe.DrawPanel(_labelStyle, _bigButtonStyle);
+            GUILayout.Space(8);
+        }
 
         if (_tab == 1)
         {

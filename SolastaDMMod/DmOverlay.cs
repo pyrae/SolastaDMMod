@@ -27,6 +27,7 @@ internal sealed class DmOverlay : MonoBehaviour
         {
             DmPause.ResetLocal();
             DmSpawnMenu.ResetLocal();
+            DmWipe.ResetLocal();
         }
 
         DmSpawnMenu.Update();
@@ -81,7 +82,7 @@ internal sealed class DmOverlay : MonoBehaviour
 
             var bannerWidth = Mathf.Min(520f, Screen.width - 40f);
             GUI.Box(new Rect((Screen.width - bannerWidth) / 2f, 120f, bannerWidth, 56f),
-                "PAUSED BY DM", _bannerStyle);
+                DmWipe.Pending ? "PARTY WIPE - DM DECIDING" : "PAUSED BY DM", _bannerStyle);
         }
 
         if (string.IsNullOrEmpty(_message) || Time.realtimeSinceStartup > _hideAt)

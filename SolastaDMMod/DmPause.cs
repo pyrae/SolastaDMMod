@@ -82,6 +82,14 @@ internal static class DmPause
 
     internal static IEnumerator SetPausedAsync(string sender, bool paused)
     {
+        // Unpausing during a party wipe means Game over (Pyrae, 2026-11-06).
+        if (!paused && DmWipe.Pending)
+        {
+            Main.Log($"{sender} unpaused during a party wipe - treated as Game over");
+            DmWipe.GameOver(sender);
+            yield break;
+        }
+
         IsPaused = paused;
 
         if (paused)
@@ -97,6 +105,30 @@ internal static class DmPause
         }
 
         yield break;
+    }
+
+    // Party wipe (DmWipe): pause on this PC right away. Every PC reaches the wipe at the same
+    // point in the game, so they all pause together without a network message.
+    internal static void PauseForWipe()
+    {
+        IsPaused = true;
+        Main.Log("PAUSED (party wipe)");
+    }
+
+    // Party wipe decided: Continue sends the held commands; Game over drops them.
+    internal static void ResumeAfterWipe(bool sendHeld)
+    {
+        IsPaused = false;
+        Main.Log($"RESUMED after party wipe; {(sendHeld ? "sending" : "dropping")} {Held.Count} held command(s)");
+
+        if (sendHeld)
+        {
+            SendHeld();
+        }
+        else
+        {
+            Held.Clear();
+        }
     }
 
     // Called when leaving a map: held commands belong to the old map, so drop them.

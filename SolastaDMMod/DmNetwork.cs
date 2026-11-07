@@ -26,7 +26,8 @@ internal sealed class DmNetwork : IOnEventCallback
         Ping = 1,
         SpawnMonster = 2,
         SetPause = 3,
-        SetSidelined = 4
+        SetSidelined = 4,
+        WipeDecision = 5
     }
 
     private static readonly DmNetwork Instance = new();
@@ -122,6 +123,7 @@ internal sealed class DmNetwork : IOnEventCallback
                     (DmSpawn.SurpriseMode)(int)data[6], (int)data[7], (bool)data[8]),
                 DmCommand.SetPause => DmPause.SetPausedAsync(sender, (bool)data[3]),
                 DmCommand.SetSidelined => DmSideline.SetAsync(sender, (long)data[3], (bool)data[4]),
+                DmCommand.WipeDecision => DmWipe.DecideAsync(sender, (bool)data[3]),
                 _ => null
             };
 
