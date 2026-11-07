@@ -11,7 +11,8 @@ namespace SolastaDMMod;
 internal static class DmInputMainClickPatch
 {
     private static bool Prefix(CursorManager __instance) =>
-        !DmSpawnMenu.HandleMapClick(__instance.CurrentCursor, isMainClick: true)
+        !DmToolbar.IsMouseOver()
+        && !DmSpawnMenu.HandleMapClick(__instance.CurrentCursor, isMainClick: true)
         && !DmPause.ShouldIgnoreClick(__instance.CurrentCursor);
 }
 
@@ -19,7 +20,8 @@ internal static class DmInputMainClickPatch
 internal static class DmInputMainReleasePatch
 {
     private static bool Prefix(CursorManager __instance) =>
-        !DmSpawnMenu.HandleMapClick(__instance.CurrentCursor, isMainClick: false)
+        !DmToolbar.IsMouseOver()
+        && !DmSpawnMenu.HandleMapClick(__instance.CurrentCursor, isMainClick: false)
         && !DmPause.ShouldIgnoreClick(__instance.CurrentCursor);
 }
 
@@ -27,7 +29,8 @@ internal static class DmInputMainReleasePatch
 internal static class DmInputRightClickPatch
 {
     private static bool Prefix(CursorManager __instance) =>
-        !DmSpawnMenu.HandleRightClick()
+        !DmToolbar.IsMouseOver()
+        && !DmSpawnMenu.HandleRightClick()
         && !DmPause.ShouldIgnoreClick(__instance.CurrentCursor);
 }
 
@@ -36,7 +39,7 @@ internal static class DmInputRightClickPatch
 [HarmonyPatch(typeof(View), "OnPointerZoom")]
 internal static class DmInputScrollPatch
 {
-    private static bool Prefix() => !DmSpawnMenu.IsMouseOverMenu();
+    private static bool Prefix() => !DmSpawnMenu.IsMouseOverMenu() && !DmToolbar.IsMouseOver();
 }
 
 // Pressing and dragging the left button starts the game's selection box. While the spawn menu is
@@ -45,11 +48,11 @@ internal static class DmInputScrollPatch
 [HarmonyPatch(typeof(CursorManager), nameof(CursorManager.OnArmMainPointer))]
 internal static class DmInputMainPressPatch
 {
-    private static bool Prefix() => !(DmSpawnMenu.IsOpen || DmSpawnMenu.IsPlacing);
+    private static bool Prefix() => !(DmSpawnMenu.IsOpen || DmSpawnMenu.IsPlacing || DmToolbar.IsMouseOver());
 }
 
 [HarmonyPatch(typeof(CursorManager), nameof(CursorManager.OnDragMainPointer))]
 internal static class DmInputMainDragPatch
 {
-    private static bool Prefix() => !(DmSpawnMenu.IsOpen || DmSpawnMenu.IsPlacing);
+    private static bool Prefix() => !(DmSpawnMenu.IsOpen || DmSpawnMenu.IsPlacing || DmToolbar.IsMouseOver());
 }

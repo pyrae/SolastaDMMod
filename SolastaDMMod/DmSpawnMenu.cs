@@ -64,6 +64,13 @@ internal static class DmSpawnMenu
     private static readonly Vector2 MinSize = new(1080f, 520f);
     private static Vector2 _size = new(1240f, 760f);   // DM can drag the corner grip to change it
     private static bool _resizing;
+    private static bool _dragging;                       // moving the window by its title strip
+    private static Vector2 _dragOffset;
+    private static Vector2 _pos = new(-1f, -1f);        // top-left corner; x < 0 = centre it
+    private static bool _layoutLoaded;
+    private const float TitleHeight = 28f;
+    private const string PrefKey = "SolastaDMMod.Menu.";
+    private static GUIStyle _titleStyle;
     private static GUIStyle _rowStyle, _rowSelectedStyle, _rowRightStyle, _headerStyle;
     private static GUIStyle _labelStyle, _bigButtonStyle, _countStyle, _gripStyle;
 
@@ -168,6 +175,21 @@ internal static class DmSpawnMenu
             else
             {
                 _resizing = false;
+                SaveLayout();
+            }
+        }
+
+        if (_dragging)
+        {
+            if (Input.GetMouseButton(0))
+            {
+                var mouse = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+                _pos = mouse - _dragOffset;
+            }
+            else
+            {
+                _dragging = false;
+                SaveLayout();
             }
         }
     }
@@ -494,7 +516,7 @@ internal static class DmSpawnMenu
 
     internal static bool IsMouseOverMenu()
     {
-        if (_resizing)
+        if (_resizing || _dragging)
         {
             return true;
         }
@@ -537,13 +559,34 @@ internal static class DmSpawnMenu
         EnsureStyles();
         ApplyFiltersIfNeeded();
 
+        LoadLayout();
+
         var width = Mathf.Min(_size.x, Screen.width - 20f);
         var height = Mathf.Min(_size.y, Screen.height - 20f);
-        _window = new Rect((Screen.width - width) / 2f, (Screen.height - height) / 2f, width, height);
+
+        if (_pos.x < 0)
+        {
+            _pos = new Vector2((Screen.width - width) / 2f, (Screen.height - height) / 2f);
+        }
+
+        _pos = new Vector2(Mathf.Clamp(_pos.x, 0f, Screen.width - width), Mathf.Clamp(_pos.y, 0f, Screen.height - height));
+        _window = new Rect(_pos.x, _pos.y, width, height);
 
         GUI.Box(_window, string.Empty);
         GUI.Box(_window, string.Empty);
-        GUILayout.BeginArea(new Rect(_window.x + 12, _window.y + 10, _window.width - 24, _window.height - 20));
+
+        // Title strip: drag to move the menu.
+        var titleRect = new Rect(_window.x, _window.y, _window.width, TitleHeight);
+        GUI.Box(titleRect, "DM menu  (drag here to move, corner to resize)", _titleStyle);
+
+        if (e.type == EventType.MouseDown && e.button == 0 && titleRect.Contains(e.mousePosition))
+        {
+            _dragging = true;
+            _dragOffset = e.mousePosition - _pos;
+            e.Use();
+        }
+
+        GUILayout.BeginArea(new Rect(_window.x + 12, _window.y + TitleHeight + 8, _window.width - 24, _window.height - TitleHeight - 18));
 
         // Tabs: Spawn monsters | Party
         _tab = GUILayout.Toolbar(_tab, new[] { "Spawn monsters", "Party" }, _bigButtonStyle,
@@ -758,7 +801,7 @@ internal static class DmSpawnMenu
         var options = _openDropdown == 1 ? _crOptions : _typeOptions;
         var x = _openDropdown == 1 ? _window.xMax - 12 - 220 - 190 - 8 : _window.xMax - 12 - 220;
         var w = _openDropdown == 1 ? 190f : 220f;
-        var rect = new Rect(x, _window.y + 10 + 34 + 34, w, Mathf.Min(360f, options.Count * 26f + 8));
+        var rect = new Rect(x, _window.y + TitleHeight + 8 + 34 + 34, w, Mathf.Min(360f, options.Count * 26f + 8));
 
         GUI.Box(rect, string.Empty);
         GUI.Box(rect, string.Empty);
@@ -788,12 +831,41 @@ internal static class DmSpawnMenu
         GUILayout.EndArea();
     }
 
+    // Menu position and size are remembered between sessions (Unity PlayerPrefs on this PC).
+    private static void LoadLayout()
+    {
+        if (_layoutLoaded)
+        {
+            return;
+        }
+
+        _layoutLoaded = true;
+
+        if (PlayerPrefs.HasKey(PrefKey + "w"))
+        {
+            _pos = new Vector2(PlayerPrefs.GetFloat(PrefKey + "x"), PlayerPrefs.GetFloat(PrefKey + "y"));
+            _size = new Vector2(Mathf.Max(MinSize.x, PlayerPrefs.GetFloat(PrefKey + "w")),
+                Mathf.Max(MinSize.y, PlayerPrefs.GetFloat(PrefKey + "h")));
+        }
+    }
+
+    private static void SaveLayout()
+    {
+        PlayerPrefs.SetFloat(PrefKey + "x", _pos.x);
+        PlayerPrefs.SetFloat(PrefKey + "y", _pos.y);
+        PlayerPrefs.SetFloat(PrefKey + "w", _size.x);
+        PlayerPrefs.SetFloat(PrefKey + "h", _size.y);
+        PlayerPrefs.Save();
+    }
+
     private static void EnsureStyles()
     {
         if (_rowStyle != null)
         {
             return;
         }
+
+        _titleStyle = new GUIStyle(GUI.skin.box) { fontSize = 15, alignment = TextAnchor.MiddleCenter };
 
         _headerStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold };
         _labelStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.MiddleLeft, wordWrap = false };

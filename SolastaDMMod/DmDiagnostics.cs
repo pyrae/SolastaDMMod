@@ -58,9 +58,11 @@ internal static class DmDiagnostics
                          $"{(screen.Showing ? " (showing)" : string.Empty)}{(screen.Hiding ? " (hiding)" : string.Empty)}");
             }
 
-            DmOverlay.Show(grabbing.Count == 0
-                ? "Screen report: camera keys free."
-                : "Camera blocked by: " + string.Join(", ", grabbing.Select(s => s.GetType().Name)));
+            // Pyrae, 2026-11-06: log only - no on-screen message for the automatic report.
+            if (reason == "Ctrl+Shift+L")
+            {
+                DmOverlay.Show("Screen report written to the log.");
+            }
         }
         catch (Exception ex)
         {
