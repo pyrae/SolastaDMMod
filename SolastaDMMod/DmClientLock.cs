@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
@@ -79,13 +78,18 @@ internal static class DmClientLockKeysPatch
 }
 
 // Clicks: the game's on-screen UI input module. Skipping it means no button, slot or portrait gets
-// the mouse. (Camera rotate / zoom are handled by the map view, not this module.)
+// the mouse. (Camera rotate / zoom are handled by the map view, not this module.) Skipped:
+//   * on players' PCs while paused (above), and
+//   * on the DM's PC while the mouse is over the DM menu or toolbar, so a click on them doesn't
+//     also press a game button underneath (Pyrae, 2026-11-07: the journal opened).
 [HarmonyPatch]
 internal static class DmClientLockClicksPatch
 {
     private static MethodBase TargetMethod() => AccessTools.Method(AccessTools.TypeByName("InputPointerModule"), "Process");
 
-    private static bool Prefix() => !DmClientLock.Active || DmClientLock.ClicksAllowed();
+    private static bool Prefix() =>
+        (!DmClientLock.Active || DmClientLock.ClicksAllowed())
+        && !DmSpawnMenu.IsMouseOverMenu() && !DmToolbar.IsMouseOver();
 }
 
 // Esc menu: everything except Settings, Quit and Resume (closing the menu) does nothing while paused.

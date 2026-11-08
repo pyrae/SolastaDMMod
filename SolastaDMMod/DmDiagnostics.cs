@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
-using UnityEngine;
 
 namespace SolastaDMMod;
 
@@ -12,23 +11,9 @@ namespace SolastaDMMod;
 // MultiplayerAnswerModal, DestinationSelectionModal, GameMenuModal...). After a map change with
 // no active heroes on the DM's PC, WASD stopped working - so some screen was left grabbing.
 // This lists every visible screen and flags the grabbing ones, in the mod log.
-//   * Ctrl+Shift+L: report now.
-//   * Automatically, 5 seconds after every map load.
+//   * Ctrl+Shift+L: report now (on demand only).
 internal static class DmDiagnostics
 {
-    private static float _reportAt = -1f;
-
-    internal static void ScheduleReport(float delaySeconds) => _reportAt = Time.realtimeSinceStartup + delaySeconds;
-
-    // Called every frame (from DmOverlay.Update).
-    internal static void Update()
-    {
-        if (_reportAt > 0f && Time.realtimeSinceStartup >= _reportAt)
-        {
-            _reportAt = -1f;
-            Report("5 s after map load");
-        }
-    }
 
     internal static void Report(string reason)
     {
@@ -69,11 +54,4 @@ internal static class DmDiagnostics
             Main.Log("Screen report failed: " + ex);
         }
     }
-}
-
-// Schedule the automatic report whenever a map finishes loading.
-[HarmonyPatch(typeof(GameLocationManager), nameof(GameLocationManager.ReadyLocation))]
-internal static class DmDiagnosticsOnMapReadyPatch
-{
-    private static void Postfix() => DmDiagnostics.ScheduleReport(5f);
 }

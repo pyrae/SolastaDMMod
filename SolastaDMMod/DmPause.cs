@@ -205,7 +205,6 @@ internal static class DmPause
         if (MonsterCommands.Contains(name))
         {
             Held.Enqueue((name, send));
-            Main.Log($"Held monster '{name}' while paused ({Held.Count} waiting)");
             return true;
         }
 
@@ -215,7 +214,6 @@ internal static class DmPause
         if (name == "EndTurn")
         {
             Held.Enqueue((name, send));
-            Main.Log($"Held player 'EndTurn' while paused ({Held.Count} waiting)");
             DmOverlay.Show("Paused by the DM - the turn will end when the game resumes.");
             return true;
         }
@@ -224,12 +222,10 @@ internal static class DmPause
         if (args.Any(arg => arg is Delegate))
         {
             Held.Enqueue((name, send));
-            Main.Log($"Held player '{name}' while paused (something waits on it; {Held.Count} waiting)");
             DmOverlay.Show("Paused by the DM - that will happen when the game resumes.");
             return true;
         }
 
-        Main.Log($"Discarded player '{name}' while paused");
         DmOverlay.Show("Paused by the DM - that action was ignored. Try again after the game resumes.");
         return true;
     }

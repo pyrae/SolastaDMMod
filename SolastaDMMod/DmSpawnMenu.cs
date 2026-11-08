@@ -43,7 +43,8 @@ internal static class DmSpawnMenu
     private static string _typeFilter = "All";
     private static bool _filtersChanged = true;
     private static int _openDropdown;            // 0 none, 1 CR, 2 type
-    private static int _tab;                     // 0 Spawn monsters, 1 Party, 2 Cast spell, 3 Teleport, 4 Settings
+    private static int _tab;                     // 0 Spawn monsters, 1 Party, 2 Cast spell, 3 Teleport, 4 Control, 5 Settings
+    internal const int ControlTab = 4;
     private static Vector2 _listScroll;
     private static Vector2 _dropdownScroll;
     private static Entry _selected;
@@ -71,7 +72,7 @@ internal static class DmSpawnMenu
     private const float TitleHeight = 28f;
     private const string PrefKey = "SolastaDMMod.Menu.";
     private static GUIStyle _titleStyle;
-    private static GUIStyle _rowStyle, _rowSelectedStyle, _rowRightStyle, _headerStyle;
+    private static GUIStyle _rowStyle, _rowSelectedStyle, _rowRightStyle;
     private static GUIStyle _labelStyle, _bigButtonStyle, _countStyle, _gripStyle;
 
     internal static bool IsOpen => _open;
@@ -298,7 +299,6 @@ internal static class DmSpawnMenu
         // marks that case with an invalid sector, so reject it.
         if (!locationCursor.HoveredLocationSectorID.IsValid)
         {
-            Main.Log("Spawn click rejected: nothing walkable under the mouse");
             DmOverlay.Show("Can't place there (no floor under the mouse) - pick another spot.");
             return true;
         }
@@ -311,7 +311,6 @@ internal static class DmSpawnMenu
         // occupied square) right away, instead of marking them and failing at spawn time.
         if (!TryFindStandingCell(positioning, cell, out var standCell))
         {
-            Main.Log($"Spawn click rejected: can't stand at {cell}");
             DmOverlay.Show("Can't place there (wall, no floor, or occupied) - pick another spot.");
             return true;
         }
@@ -490,7 +489,6 @@ internal static class DmSpawnMenu
         _typeOptions = new[] { "All" }.Concat(_all.Select(e => e.Type).Where(t => t.Length > 0).Distinct()
             .OrderBy(t => t, StringComparer.OrdinalIgnoreCase)).ToList();
 
-        Main.Log($"Spawn menu: {_all.Count} monsters in the game database");
     }
 
     private static string FormatCr(float cr) => cr switch
@@ -602,8 +600,8 @@ internal static class DmSpawnMenu
 
         GUILayout.BeginArea(new Rect(_window.x + 12, _window.y + TitleHeight + 8, _window.width - 24, _window.height - TitleHeight - 18));
 
-        // Tabs: Spawn monsters | Party | Cast spell | Teleport | Settings
-        var newTab = GUILayout.Toolbar(_tab, new[] { "Spawn monsters", "Party", "Cast spell", "Teleport", "Settings" }, _bigButtonStyle,
+        // Tabs: Spawn monsters | Party | Cast spell | Teleport | Control | Settings
+        var newTab = GUILayout.Toolbar(_tab, new[] { "Spawn monsters", "Party", "Cast spell", "Teleport", "Control", "Settings" }, _bigButtonStyle,
             GUILayout.Width(1040), GUILayout.Height(36));
 
         if (newTab != _tab)
@@ -628,13 +626,17 @@ internal static class DmSpawnMenu
             GUILayout.Space(8);
         }
 
-        if (_tab is 3 or 4)
+        if (_tab is 3 or 4 or 5)
         {
             _openDropdown = 0;
 
             if (_tab == 3)
             {
                 DmTeleport.DrawPanel(_labelStyle, _bigButtonStyle);
+            }
+            else if (_tab == ControlTab)
+            {
+                DmControl.DrawPanel(_labelStyle, _bigButtonStyle);
             }
             else
             {
@@ -943,7 +945,6 @@ internal static class DmSpawnMenu
 
         _titleStyle = new GUIStyle(GUI.skin.box) { fontSize = 15, alignment = TextAnchor.MiddleCenter };
 
-        _headerStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold };
         _labelStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.MiddleLeft, wordWrap = false };
         _bigButtonStyle = new GUIStyle(GUI.skin.button) { fontSize = 18, padding = new RectOffset(6, 6, 4, 4) };
         _countStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };

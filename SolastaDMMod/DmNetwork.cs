@@ -32,7 +32,10 @@ internal sealed class DmNetwork : IOnEventCallback
         TeleportCharacters = 7,
         DisplaySettings = 8,
         SurpriseSpotted = 9,
-        SurpriseChoice = 10
+        SurpriseChoice = 10,
+        ControlTake = 11,
+        ControlReactions = 12,
+        ControlRelease = 13
     }
 
     private static readonly DmNetwork Instance = new();
@@ -91,7 +94,6 @@ internal sealed class DmNetwork : IOnEventCallback
             new RaiseEventOptions { Receivers = ReceiverGroup.All },
             SendOptions.SendReliable);
 
-        Main.Log($"SENT {command} for tick {tick} (local tick now {net.Tick.LocalTick})");
         return true;
     }
 
@@ -104,10 +106,12 @@ internal sealed class DmNetwork : IOnEventCallback
             return;
         }
 
+        var command = (DmCommand)0;
+
         try
         {
             var data = (object[])photonEvent.CustomData;
-            var command = (DmCommand)(int)data[0];
+            command = (DmCommand)(int)data[0];
             var tick = (long)data[1];
             var sender = (string)data[2];
             var net = Net;
@@ -118,7 +122,6 @@ internal sealed class DmNetwork : IOnEventCallback
                 return;
             }
 
-            Main.Log($"RECEIVED {command} from {sender} for tick {tick} (local tick now {net.Tick.LocalTick})");
 
             // Display settings only change how messages look - applied at once, not on a game tick.
             if (command == DmCommand.DisplaySettings)
@@ -139,8 +142,11 @@ internal sealed class DmNetwork : IOnEventCallback
                 DmCommand.CastSpell => DmSpellTool.CastAsync(sender, (string)data[3], (int)data[4], (int)data[5],
                     (bool)data[6], (int)data[7], (string[])data[8], (float[])data[9]),
                 DmCommand.TeleportCharacters => DmTeleport.TeleportAsync(sender, (string[])data[3], (int[])data[4], (int)data[5]),
-                DmCommand.SurpriseSpotted => DmSurprise.SpottedAsync(sender, (long)data[3], (long)data[4]),
+                DmCommand.SurpriseSpotted => DmSurprise.SpottedAsync((long)data[3], (long)data[4]),
                 DmCommand.SurpriseChoice => DmSurprise.ChoiceAsync(sender, (int)data[3]),
+                DmCommand.ControlTake => DmControl.TakeAsync(sender, (string[])data[3]),
+                DmCommand.ControlReactions => DmControl.ReactionsAsync((string)data[3], (bool)data[4]),
+                DmCommand.ControlRelease => DmControl.ReleaseAsync(sender, (string)data[3], (int)data[4], (int)data[5], (int)data[6]),
                 _ => null
             };
 
@@ -154,7 +160,7 @@ internal sealed class DmNetwork : IOnEventCallback
         }
         catch (Exception ex)
         {
-            Main.Log("Error handling DM event: " + ex);
+            Main.Log($"Error handling DM command {command}: " + ex);
         }
     }
 

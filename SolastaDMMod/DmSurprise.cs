@@ -112,7 +112,7 @@ internal static class DmSurprise
     // Every PC: a choice becomes pending
     // ============================================================================================
 
-    internal static IEnumerator SpottedAsync(string sender, long monsterId, long heroId)
+    internal static IEnumerator SpottedAsync(long monsterId, long heroId)
     {
         var battle = ServiceRepository.GetService<IGameLocationBattleService>();
 
@@ -202,8 +202,6 @@ internal static class DmSurprise
             return;
         }
 
-        var frozen = 0;
-
         foreach (var monster in characters.ValidCharacters.ToList())
         {
             if (monster == null || monster == skip || monster.RulesetCharacter == null
@@ -215,15 +213,12 @@ internal static class DmSurprise
             try
             {
                 actions.StopCharacterActions(monster, CharacterAction.InterruptionType.Abort);
-                frozen++;
             }
             catch (Exception ex)
             {
                 Main.Log($"Surprise: could not stop {monster.Name}: {ex.Message}");
             }
         }
-
-        Main.Log($"Surprise: {frozen} monster(s) stopped in place");
     }
 
     // ============================================================================================

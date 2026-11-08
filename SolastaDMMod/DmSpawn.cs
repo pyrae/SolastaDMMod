@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using TA;
 using TA.AI;
 
@@ -226,11 +225,9 @@ internal static class DmSpawn
             ? (placed.Count == 1 ? "joins the battle" : "join the battle")
             : StartBattle(battleService, characterService, placed[0], mode);
 
-        // The log line both PCs should match on: same ids, same cells.
-        var ids = string.Join(", ", placed.Select(c => $"{c.Guid}@{c.LocationPosition}"));
         var skipped = notPlaced > 0 ? $" ({notPlaced} had no room)" : string.Empty;
         var text = $"DM spawn from {sender}: {placed.Count} x {monsterName} - {fight}{skipped}";
-        Main.Log(text + $" | clicked {string.Join(" ", cells)} | ids: " + ids);
+        Main.Log(text);
         DmOverlay.Show(text);
     }
 

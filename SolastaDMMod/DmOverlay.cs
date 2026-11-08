@@ -39,9 +39,9 @@ internal sealed class DmOverlay : MonoBehaviour
         DmToolbar.Update();
         DmSpellTool.Update();
         DmTeleport.Update();
+        DmControl.Update();
         DmSettings.Update();
         DmSurprise.Update();
-        DmDiagnostics.Update();
         DmCamera.Update();
 
         // Esc cancels placing monsters (the menu itself handles Esc while open).
@@ -79,10 +79,29 @@ internal sealed class DmOverlay : MonoBehaviour
 
     private void OnGUI()
     {
+        // The toolbar is drawn on top of the menu, but the menu sees mouse events first: while the
+        // mouse is over the toolbar, hide them from the menu so a toolbar click doesn't also press
+        // the menu tab underneath (Pyrae, 2026-11-07).
+        var e = Event.current;
+        var hideFromMenu = (e.isMouse || e.type == EventType.ScrollWheel) && DmToolbar.IsMouseOver();
+        var eventType = e.type;
+
+        if (hideFromMenu)
+        {
+            e.type = EventType.Ignore;
+        }
+
         DmSpawnMenu.OnGUI();
+
+        if (hideFromMenu)
+        {
+            e.type = eventType;
+        }
+
         DmToolbar.OnGUI();
         DmSpellTool.OnGUI();
         DmTeleport.OnGUI();
+        DmControl.OnGUI();
 
         // Look of the top-of-screen messages: DM menu -> Settings (players' PCs get the DM's choice).
         var showMessage = !string.IsNullOrEmpty(_message) && Time.realtimeSinceStartup <= _hideAt;

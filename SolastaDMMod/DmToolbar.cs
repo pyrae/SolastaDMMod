@@ -2,7 +2,8 @@ using UnityEngine;
 
 namespace SolastaDMMod;
 
-// Small always-visible DM toolbar (host only, on a map): "DM menu" and "Pause" / "Resume" buttons.
+// Small always-visible DM toolbar (host only, on a map): "DM menu", "Control" (take over monsters by
+// clicking them) and "Pause" / "Resume" buttons.
 // Drag the top strip to move it; drag the corner grip to resize it (the buttons grow with it).
 // Position and size are remembered between sessions (Unity PlayerPrefs on this PC).
 // The Ctrl+Shift hotkeys still work as a backup.
@@ -10,9 +11,9 @@ internal static class DmToolbar
 {
     private const float TitleHeight = 20f;
     private const string PrefKey = "SolastaDMMod.Toolbar.";
-    private static readonly Vector2 MinSize = new(220f, 70f);
+    private static readonly Vector2 MinSize = new(330f, 70f);
 
-    private static Rect _rect = new(-1f, -1f, 300f, 90f);   // x < 0 = not placed yet
+    private static Rect _rect = new(-1f, -1f, 420f, 90f);   // x < 0 = not placed yet
     private static bool _loaded;
     private static bool _dragging, _resizing;
     private static Vector2 _dragOffset;
@@ -95,14 +96,28 @@ internal static class DmToolbar
             e.Use();
         }
 
-        // Two buttons side by side; text size follows the button height.
+        // Three buttons side by side; text size follows the button height.
         var area = new Rect(_rect.x + 6, _rect.y + TitleHeight + 2, _rect.width - 12, _rect.height - TitleHeight - 8);
-        var half = (area.width - 6) / 2f;
+        var third = (area.width - 12) / 3f;
         _buttonStyle.fontSize = Mathf.Clamp((int)(area.height * 0.35f), 14, 40);
 
-        if (GUI.Button(new Rect(area.x, area.y, half, area.height), "DM menu", _buttonStyle))
+        if (GUI.Button(new Rect(area.x, area.y, third, area.height), "DM menu", _buttonStyle))
         {
             DmSpawnMenu.Toggle();
+        }
+
+        var controlText = DmControl.IsPicking ? $"Done ({DmControl.PickedCount})" : "Control";
+
+        if (GUI.Button(new Rect(area.x + third + 6, area.y, third, area.height), controlText, _buttonStyle))
+        {
+            if (DmControl.IsPicking)
+            {
+                DmControl.FinishPicking();
+            }
+            else
+            {
+                DmControl.StartPicking();
+            }
         }
 
         var pauseText = !DmPause.IsPaused ? "Pause"
@@ -110,7 +125,7 @@ internal static class DmToolbar
             : DmSurprise.Pending ? "Resume\n= game decides"
             : "Resume";
 
-        if (GUI.Button(new Rect(area.x + half + 6, area.y, half, area.height), pauseText, _buttonStyle))
+        if (GUI.Button(new Rect(area.x + 2 * (third + 6), area.y, third, area.height), pauseText, _buttonStyle))
         {
             DmPause.RequestToggle();
         }

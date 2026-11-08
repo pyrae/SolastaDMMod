@@ -385,7 +385,6 @@ internal static class DmSpellTool
         FilterOptions["Save"] = new[] { "All" }.Concat(_all.Select(x => x.Save).Distinct().OrderBy(x => x)).ToList();
         FilterOptions["Target"] = new List<string> { "All", "Area", "Single" };
 
-        Main.Log($"Spell tool: {_all.Count} spells listed");
     }
 
     private static void ApplyFiltersIfNeeded()
@@ -1064,7 +1063,6 @@ internal static class DmSpellEffects
         }
 
         _registered = true;
-        var count = 0;
 
         foreach (var spell in spells)
         {
@@ -1088,10 +1086,7 @@ internal static class DmSpellEffects
             Traverse.Create(wrapper).Field("effectDescription").SetValue(spell.EffectDescription);
             db.Add(wrapper);
             Wrappers[spell.Name] = wrapper;
-            count++;
         }
-
-        Main.Log($"Spell tool: registered {count} DM spell effects");
     }
 
     // Same id for the same spell on every PC and in every session.
