@@ -115,6 +115,9 @@ internal static class DmControl
         // --- Turn order (combat only) ----------------------------------------------------------
         DmTurns.DrawTurnOrder(labelStyle, buttonStyle);
 
+        // --- Hide / unhide monsters (any time) ---------------------------------------------------
+        DmHide.DrawSection(labelStyle, buttonStyle);
+
         // --- Monsters the DM controls ---------------------------------------------------------
         var held = HeldCharacters().ToList();
         GUILayout.Label("MONSTERS YOU CONTROL", labelStyle);

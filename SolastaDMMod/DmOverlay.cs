@@ -43,6 +43,8 @@ internal sealed class DmOverlay : MonoBehaviour
         DmItems.Update();
         DmTurns.Update();
         DmSession.Update();
+        DmFog.Update();
+        DmHide.Update();
         DmSettings.Update();
         DmSurprise.Update();
         DmCamera.Update();
@@ -94,6 +96,7 @@ internal sealed class DmOverlay : MonoBehaviour
             e.type = EventType.Ignore;
         }
 
+        DmFog.OnGUI();          // "unseen" tags - under everything else
         DmSpawnMenu.OnGUI();
 
         if (hideFromMenu)

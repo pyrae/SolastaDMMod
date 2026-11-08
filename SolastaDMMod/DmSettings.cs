@@ -148,6 +148,21 @@ internal static class DmSettings
         GUILayout.Label("  Writes monsters.csv, spells.csv and items.csv to Mods\\SolastaDMMod\\Export (open in Excel).", labelStyle);
         GUILayout.FlexibleSpace();
         GUILayout.EndHorizontal();
+
+        // DM fog view (toolbar "Fog" button) - this PC only.
+        GUILayout.Space(16);
+        GUILayout.Label("DM FOG VIEW (toolbar \"Fog\" button) - your screen only", labelStyle);
+        GUILayout.BeginHorizontal();
+        var strength = Slider("Fog strength", DmFog.Strength, 0f, 1f, 20f, DmFog.StrengthText, labelStyle);
+
+        if (!Mathf.Approximately(strength, DmFog.Strength))
+        {
+            DmFog.SetStrength(strength);
+        }
+
+        GUILayout.Label("  0% = clear, 100% = solid", labelStyle);
+        GUILayout.FlexibleSpace();
+        GUILayout.EndHorizontal();
     }
 
     // Returns true if anything changed.

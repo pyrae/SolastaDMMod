@@ -41,7 +41,8 @@ internal sealed class DmNetwork : IOnEventCallback
         Coins = 16,
         EndTurn = 17,
         SkipTurn = 18,
-        InitiativeMove = 19
+        InitiativeMove = 19,
+        SetHidden = 20
     }
 
     private static readonly DmNetwork Instance = new();
@@ -142,7 +143,7 @@ internal sealed class DmNetwork : IOnEventCallback
                 DmCommand.Ping => PingAsync(net, tick, sender, (int)data[3]),
                 DmCommand.SpawnMonster => DmSpawn.SpawnAsync(
                     sender, (string)data[3], (int[])data[4], (long)data[5],
-                    (DmSpawn.SurpriseMode)(int)data[6], (int)data[7], (bool)data[8]),
+                    (DmSpawn.SurpriseMode)(int)data[6], (int)data[7], (bool)data[8], data.Length > 9 && (bool)data[9]),
                 DmCommand.SetPause => DmPause.SetPausedAsync(sender, (bool)data[3]),
                 DmCommand.SetSidelined => DmSideline.SetAsync(sender, (long)data[3], (bool)data[4]),
                 DmCommand.WipeDecision => DmWipe.DecideAsync(sender, (bool)data[3]),
@@ -160,6 +161,7 @@ internal sealed class DmNetwork : IOnEventCallback
                 DmCommand.EndTurn => DmTurns.EndTurnAsync(sender, (string)data[3]),
                 DmCommand.SkipTurn => DmTurns.SkipTurnAsync(sender, (string)data[3], (bool)data[4]),
                 DmCommand.InitiativeMove => DmTurns.MoveAsync(sender, (string)data[3], (int)data[4]),
+                DmCommand.SetHidden => DmHide.SetHiddenAsync(sender, (string)data[3], (bool)data[4]),
                 _ => null
             };
 

@@ -17,6 +17,7 @@ internal static class DmInputMainClickPatch
         && !DmControl.HandleMapClick(__instance.CurrentCursor, isMainClick: true)
         && !DmItems.HandleMapClick(__instance.CurrentCursor, isMainClick: true)
         && !DmTurns.HandleMapClick(isMainClick: true)
+        && !DmHide.HandleMapClick(isMainClick: true)
         && !DmSpawnMenu.HandleMapClick(__instance.CurrentCursor, isMainClick: true)
         && !DmPause.ShouldIgnoreClick(__instance.CurrentCursor);
 }
@@ -31,6 +32,7 @@ internal static class DmInputMainReleasePatch
         && !DmControl.HandleMapClick(__instance.CurrentCursor, isMainClick: false)
         && !DmItems.HandleMapClick(__instance.CurrentCursor, isMainClick: false)
         && !DmTurns.HandleMapClick(isMainClick: false)
+        && !DmHide.HandleMapClick(isMainClick: false)
         && !DmSpawnMenu.HandleMapClick(__instance.CurrentCursor, isMainClick: false)
         && !DmPause.ShouldIgnoreClick(__instance.CurrentCursor);
 }
@@ -45,6 +47,7 @@ internal static class DmInputRightClickPatch
         && !DmControl.HandleRightClick()
         && !DmItems.HandleRightClick()
         && !DmTurns.HandleRightClick()
+        && !DmHide.HandleRightClick()
         && !DmSpawnMenu.HandleRightClick()
         && !DmPause.ShouldIgnoreClick(__instance.CurrentCursor);
 }
@@ -63,11 +66,11 @@ internal static class DmInputScrollPatch
 [HarmonyPatch(typeof(CursorManager), nameof(CursorManager.OnArmMainPointer))]
 internal static class DmInputMainPressPatch
 {
-    private static bool Prefix() => !(DmSpawnMenu.IsOpen || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmControl.IsTargeting || DmItems.IsTargeting || DmTurns.IsTargeting || DmToolbar.IsMouseOver());
+    private static bool Prefix() => !(DmSpawnMenu.IsOpen || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmControl.IsTargeting || DmItems.IsTargeting || DmTurns.IsTargeting || DmHide.IsTargeting || DmToolbar.IsMouseOver());
 }
 
 [HarmonyPatch(typeof(CursorManager), nameof(CursorManager.OnDragMainPointer))]
 internal static class DmInputMainDragPatch
 {
-    private static bool Prefix() => !(DmSpawnMenu.IsOpen || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmControl.IsTargeting || DmItems.IsTargeting || DmTurns.IsTargeting || DmToolbar.IsMouseOver());
+    private static bool Prefix() => !(DmSpawnMenu.IsOpen || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmControl.IsTargeting || DmItems.IsTargeting || DmTurns.IsTargeting || DmHide.IsTargeting || DmToolbar.IsMouseOver());
 }

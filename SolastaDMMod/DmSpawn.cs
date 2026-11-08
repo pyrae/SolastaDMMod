@@ -28,7 +28,8 @@ internal static class DmSpawn
     {
         NoSurprise = 0,
         PartySurprised = 1,
-        MonstersSurprised = 2
+        MonstersSurprised = 2,
+        NoFightYet = 3          // placed, no fight; it starts when they notice each other (surprise prompt)
     }
 
     // The DM's current choice. Only the DM's PC uses this; the choice is sent with each spawn.
@@ -38,10 +39,14 @@ internal static class DmSpawn
     {
         SurpriseMode.PartySurprised => "party surprised",
         SurpriseMode.MonstersSurprised => "monsters surprised",
+        SurpriseMode.NoFightYet => "no fight yet",
         _ => "no surprise"
     };
 
     internal static void SetMode(SurpriseMode mode) => CurrentMode = mode;
+
+    // "Hidden (sneaking)": only with "No fight yet", outside combat (Pyrae, 2026-11-08).
+    internal static bool Hidden { get; set; }
 
     // Our own encounter-id range so we never collide with the game's ids.
     private const long EncounterIdBase = 900000;
@@ -87,13 +92,14 @@ internal static class DmSpawn
 
         // Only the DM's PC decides what, how many and where; everyone gets the same numbers.
         DmNetwork.Send(DmNetwork.DmCommand.SpawnMonster,
-            monsterName, flat, EncounterIdBase + _spawnCounter, (int)CurrentMode, count, exactCells);
+            monsterName, flat, EncounterIdBase + _spawnCounter, (int)CurrentMode, count, exactCells,
+            Hidden && CurrentMode == SurpriseMode.NoFightYet);
     }
 
     // --- Every PC: runs at the scheduled tick ------------------------------
 
     internal static IEnumerator SpawnAsync(
-        string sender, string monsterName, int[] flatCells, long encounterId, SurpriseMode mode, int count, bool exactCells)
+        string sender, string monsterName, int[] flatCells, long encounterId, SurpriseMode mode, int count, bool exactCells, bool hidden)
     {
         try
         {
@@ -104,7 +110,7 @@ internal static class DmSpawn
                 cells.Add(new int3(flatCells[i], flatCells[i + 1], flatCells[i + 2]));
             }
 
-            Spawn(sender, monsterName, cells, exactCells, encounterId, mode, count);
+            Spawn(sender, monsterName, cells, exactCells, encounterId, mode, count, hidden);
         }
         catch (Exception ex)
         {
@@ -116,7 +122,7 @@ internal static class DmSpawn
     }
 
     private static void Spawn(
-        string sender, string monsterName, List<int3> cells, bool exactCells, long encounterId, SurpriseMode mode, int count)
+        string sender, string monsterName, List<int3> cells, bool exactCells, long encounterId, SurpriseMode mode, int count, bool hidden)
     {
         var characterService = ServiceRepository.GetService<IGameLocationCharacterService>();
         var positioningService = ServiceRepository.GetService<IGameLocationPositioningService>();
@@ -228,9 +234,30 @@ internal static class DmSpawn
             JoinBattle(battleService.Battle, placed);
         }
 
-        var fight = inBattle
-            ? (placed.Count == 1 ? "joins the battle" : "join the battle")
-            : StartBattle(battleService, characterService, placed[0], mode);
+        // "No fight yet" (outside combat): nothing starts; when monster and party notice each other the
+        // DM gets the usual surprise prompt (DmSurprise). "Hidden": they spawn sneaking (DmHide).
+        string fight;
+
+        if (inBattle)
+        {
+            fight = placed.Count == 1 ? "joins the battle" : "join the battle";
+        }
+        else if (mode == SurpriseMode.NoFightYet)
+        {
+            if (hidden)
+            {
+                foreach (var monster in placed)
+                {
+                    monster.SetStealthy(true);
+                }
+            }
+
+            fight = hidden ? "no fight yet, hidden (sneaking)" : "no fight yet";
+        }
+        else
+        {
+            fight = StartBattle(battleService, characterService, placed[0], mode);
+        }
 
         var skipped = notPlaced > 0 ? $" ({notPlaced} had no room)" : string.Empty;
         var text = $"DM spawn from {sender}: {placed.Count} x {monsterName} - {fight}{skipped}";

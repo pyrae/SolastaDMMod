@@ -792,13 +792,17 @@ internal static class DmSpawnMenu
         GUILayout.BeginHorizontal();
         GUILayout.Label("If outside combat:", _labelStyle, GUILayout.Width(170), GUILayout.Height(34));
         var mode = (int)DmSpawn.CurrentMode;
-        var newMode = GUILayout.Toolbar(mode, new[] { "No surprise", "Party surprised", "Monsters surprised" },
+        var newMode = GUILayout.Toolbar(mode, new[] { "No surprise", "Party surprised", "Monsters surprised", "No fight yet" },
             _bigButtonStyle, GUILayout.Height(34), GUILayout.ExpandWidth(true));
 
         if (newMode != mode)
         {
             DmSpawn.SetMode((DmSpawn.SurpriseMode)newMode);
         }
+
+        GUI.enabled = DmSpawn.CurrentMode == DmSpawn.SurpriseMode.NoFightYet;
+        DmSpawn.Hidden = GUILayout.Toggle(DmSpawn.Hidden, " Hidden", _bigButtonStyle, GUILayout.Width(110), GUILayout.Height(34));
+        GUI.enabled = true;
 
         GUILayout.Space(16);
         GUI.enabled = _selected != null;
