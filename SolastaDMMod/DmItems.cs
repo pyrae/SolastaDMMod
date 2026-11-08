@@ -31,7 +31,7 @@ internal static class DmItems
     private sealed class Entry
     {
         internal ItemDefinition Item;
-        internal string Title, Category, Rarity, Info;
+        internal string Title, Category, Rarity, Info, Tip;
         internal bool Magical, Campaign, InDungeonMaker;
     }
 
@@ -153,6 +153,15 @@ internal static class DmItems
 
         GUILayout.Label($"{_filtered.Count} item(s)   (Name / Category / Rarity / Weight / Price)", labelStyle);
         var listHeight = Mathf.Max(100f, panelHeight - 330f);
+
+        // While a filter list is open the mouse wheel belongs to it, not to this list.
+        var wheelForPopup = _openFilter >= 0 && e.type == EventType.ScrollWheel;
+
+        if (wheelForPopup)
+        {
+            e.type = EventType.Ignore;
+        }
+
         _listScroll = GUILayout.BeginScrollView(_listScroll, GUILayout.Height(listHeight));
 
         foreach (var entry in _filtered)
@@ -165,9 +174,20 @@ internal static class DmItems
                 _selected = entry;
                 _identified = false;
             }
+
+            if (_openFilter < 0)
+            {
+                DmTooltip.ForLastRow(entry.Tip);
+            }
         }
 
         GUILayout.EndScrollView();
+        DmTooltip.EndList();
+
+        if (wheelForPopup)
+        {
+            e.type = EventType.ScrollWheel;
+        }
         GUILayout.Space(4);
 
         if (_selected == null)
@@ -337,9 +357,12 @@ internal static class DmItems
                 _takeItem = item.Guid;
                 _takeQuantity = item.StackCount.ToString(CultureInfo.InvariantCulture);
             }
+
+            DmTooltip.ForLastRow(TipFor(item.ItemDefinition));
         }
 
         GUILayout.EndScrollView();
+        DmTooltip.EndList();
         GUILayout.Space(4);
 
         if (picked == null)
@@ -525,16 +548,7 @@ internal static class DmItems
             var magical = item.Magical;
             var category = CategoryOf(item);
             var rarity = magical ? RarityTitle(item.ItemRarity) : "Mundane";
-            string price;
-
-            try
-            {
-                price = item.Costs == null ? null : Gui.FormatCosts(item.Costs);
-            }
-            catch
-            {
-                price = null;
-            }
+            var price = PlainCost(item.Costs);
 
             _all.Add(new Entry
             {
@@ -546,7 +560,8 @@ internal static class DmItems
                 Campaign = campaignItems.Contains(item.Name),
                 InDungeonMaker = item.InDungeonEditor,
                 Info = $"{category}  |  {rarity}  |  {Weight(item.Weight)}  |  {(string.IsNullOrEmpty(price) ? "-" : price)}"
-                       + (campaignItems.Contains(item.Name) ? "  |  campaign item" : string.Empty)
+                       + (campaignItems.Contains(item.Name) ? "  |  campaign item" : string.Empty),
+                Tip = ItemTip(item, category, rarity, price, campaignItems.Contains(item.Name))
             });
         }
 
@@ -596,6 +611,56 @@ internal static class DmItems
         {
             _selected = null;
         }
+    }
+
+    // "15 gp", "2 gp 5 sp" - the game's own price text uses coin symbols our menu can't show.
+    private static readonly string[] CoinShort = { "pp", "gp", "ep", "sp", "cp" };
+
+    internal static string PlainCost(int[] costs)
+    {
+        if (costs == null)
+        {
+            return string.Empty;
+        }
+
+        var parts = new List<string>();
+
+        for (var i = 0; i < Math.Min(5, costs.Length); i++)
+        {
+            if (costs[i] > 0)
+            {
+                parts.Add(costs[i].ToString(CultureInfo.InvariantCulture) + " " + CoinShort[i]);
+            }
+        }
+
+        return string.Join(" ", parts);
+    }
+
+    private static string TipFor(ItemDefinition item)
+    {
+        BuildListIfNeeded();
+        return _all.FirstOrDefault(x => x.Item == item)?.Tip;
+    }
+
+    private static string ItemTip(ItemDefinition item, string category, string rarity, string price, bool campaign)
+    {
+        var lines = new List<string>
+        {
+            $"<b>{TitleOf(item)}</b>   ({item.Name})",
+            DmTooltip.Source(item.ContentPack, campaign),
+            $"{category}, {rarity}, {Weight(item.Weight)}" + (string.IsNullOrEmpty(price) ? string.Empty : ", " + price)
+                + (item.Magical && item.RequiresIdentification ? "  -  needs identifying" : string.Empty)
+        };
+
+        var description = DmTooltip.Description(item.GuiPresentation);
+
+        if (description.Length > 0)
+        {
+            lines.Add(string.Empty);
+            lines.Add(description);
+        }
+
+        return string.Join("\n", lines);
     }
 
     internal static string TitleOf(ItemDefinition item)

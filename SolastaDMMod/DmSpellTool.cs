@@ -39,6 +39,9 @@ internal static class DmSpellTool
         internal SpellDefinition Spell;
         internal string Title, School, Save, Target, LevelText;
         internal HashSet<string> Classes = new();
+        internal bool Child;            // shown indented under its main entry
+        internal bool Variant;          // same-name copy (not a sub-spell): hidden unless "Show variants"
+        internal string Note = string.Empty, Tip;
     }
 
     private static List<Entry> _all;
@@ -47,6 +50,7 @@ internal static class DmSpellTool
     private static readonly string[] FilterNames = { "Class", "Level", "School", "Save", "Target" };
     private static readonly string[] FilterValues = { "All", "All", "All", "All", "All" };
     private static int _openFilter = -1;
+    private static bool _showVariants;           // same-name copies (UB / invocation / item versions) - off by default
     private static Rect _filterButtonRect;
     private static string _search = string.Empty, _lastSearch;
     private static bool _filtersChanged = true;
@@ -123,6 +127,15 @@ internal static class DmSpellTool
             }
         }
 
+        GUILayout.Space(10);
+        var showVariants = GUILayout.Toggle(_showVariants, " Show variants", _smallButtonStyle, GUILayout.Height(30));
+
+        if (showVariants != _showVariants)
+        {
+            _showVariants = showVariants;
+            _filtersChanged = true;
+        }
+
         GUILayout.FlexibleSpace();
         GUILayout.EndHorizontal();
 
@@ -139,12 +152,24 @@ internal static class DmSpellTool
 
         // Spell list
         GUILayout.Label($"{_filtered.Count} spell(s)   (Name / Level / School / Save / Target / Classes)", labelStyle);
-        var listHeight = Mathf.Max(100f, panelHeight - 360f - (DmWipe.Pending || DmSurprise.Pending ? 140f : 0f));
+        // With nothing picked yet the cast settings aren't shown, so the list takes their room.
+        var listHeight = _selected == null
+            ? Mathf.Max(100f, panelHeight - 130f - (DmWipe.Pending || DmSurprise.Pending ? 140f : 0f))
+            : Mathf.Max(100f, panelHeight - 360f - (DmWipe.Pending || DmSurprise.Pending ? 140f : 0f));
+        // While a filter list is open the mouse wheel belongs to it, not to this list.
+        var wheelForPopup = _openFilter >= 0 && e.type == EventType.ScrollWheel;
+
+        if (wheelForPopup)
+        {
+            e.type = EventType.Ignore;
+        }
+
         _listScroll = GUILayout.BeginScrollView(_listScroll, GUILayout.Height(listHeight));
 
         foreach (var entry in _filtered)
         {
-            var row = $"{entry.Title}   |  {entry.LevelText}  |  {entry.School}  |  save: {entry.Save}  |  {entry.Target}" +
+            var row = (entry.Child ? "      ↳ " : string.Empty) + entry.Title + entry.Note +
+                      $"   |  {entry.LevelText}  |  {entry.School}  |  save: {entry.Save}  |  {entry.Target}" +
                       $"  |  {string.Join(", ", entry.Classes.OrderBy(c => c))}";
             _rowStyle ??= new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleLeft, fontSize = 15 };
             _rowSelectedStyle ??= new GUIStyle(_rowStyle) { fontStyle = FontStyle.Bold };
@@ -154,9 +179,20 @@ internal static class DmSpellTool
             {
                 Select(entry);
             }
+
+            if (_openFilter < 0)
+            {
+                DmTooltip.ForLastRow(entry.Tip);
+            }
         }
 
         GUILayout.EndScrollView();
+        DmTooltip.EndList();
+
+        if (wheelForPopup)
+        {
+            e.type = EventType.ScrollWheel;
+        }
         GUILayout.Space(4);
 
         if (_selected == null)
@@ -348,9 +384,14 @@ internal static class DmSpellTool
 
         _all = new List<Entry>();
 
+        // Left out (Pyrae, 2026-11-08, from the export): spells the game marks unfinished or hidden,
+        // and Unfinished Business's internal "SpellPower..." helpers (class features stored as
+        // spells, not real spells).
         foreach (var spell in DatabaseRepository.GetDatabase<SpellDefinition>())
         {
-            if (spell == null || spell.EffectDescription == null)
+            if (spell == null || spell.EffectDescription == null || !spell.Implemented
+                || (spell.GuiPresentation != null && spell.GuiPresentation.Hidden)
+                || spell.Name.StartsWith("SpellPower", StringComparison.Ordinal))
             {
                 continue;
             }
@@ -376,7 +417,7 @@ internal static class DmSpellTool
             });
         }
 
-        _all = _all.OrderBy(x => x.Title, StringComparer.OrdinalIgnoreCase).ToList();
+        _all = Arrange(_all);
 
         FilterOptions["Class"] = new[] { "All" }.Concat(_all.SelectMany(x => x.Classes).Distinct().OrderBy(x => x)).ToList();
         FilterOptions["Level"] = new[] { "All" }.Concat(_all.Select(x => x.LevelText).Distinct()
@@ -385,6 +426,88 @@ internal static class DmSpellTool
         FilterOptions["Save"] = new[] { "All" }.Concat(_all.Select(x => x.Save).Distinct().OrderBy(x => x)).ToList();
         FilterOptions["Target"] = new List<string> { "All", "Area", "Single" };
 
+    }
+
+    // Variants go indented under their main entry (Pyrae, 2026-11-08):
+    //   * a sub-spell (e.g. one damage type of Chromatic Orb) under its bundle spell;
+    //   * same-name spells: the one on the most class lists (then base game first) is the main one,
+    //     the others (invocation, item, Unfinished Business versions) go under it.
+    // Children show their internal name; the hover box says where each comes from.
+    private static List<Entry> Arrange(List<Entry> entries)
+    {
+        var bySpell = entries.ToDictionary(e => e.Spell);
+        var parent = new Dictionary<Entry, Entry>();
+
+        foreach (var bundle in entries.Where(e => e.Spell.SpellsBundle && e.Spell.SubspellsList != null))
+        {
+            foreach (var sub in bundle.Spell.SubspellsList)
+            {
+                if (sub != null && bySpell.TryGetValue(sub, out var child) && child != bundle && !parent.ContainsKey(child))
+                {
+                    parent[child] = bundle;
+                }
+            }
+        }
+
+        foreach (var group in entries.Where(e => !parent.ContainsKey(e)).GroupBy(e => e.Title).Where(g => g.Count() > 1))
+        {
+            var main = group
+                .OrderByDescending(e => e.Classes.Count)
+                .ThenBy(e => e.Spell.ContentPack == GamingPlatformDefinitions.ContentPack.BaseGame ? 0 : (int)e.Spell.ContentPack == 9999 ? 2 : 1)
+                .ThenBy(e => e.Spell.Name.Length)
+                .First();
+
+            foreach (var other in group.Where(e => e != main))
+            {
+                parent[other] = main;
+            }
+        }
+
+        foreach (var e in entries)
+        {
+            e.Child = parent.ContainsKey(e);
+            e.Variant = e.Child && !parent[e].Spell.SpellsBundle;
+            e.Note = e.Child && parent[e].Title == e.Title ? $"  [{e.Spell.Name}]" : string.Empty;
+            e.Tip = TipFor(e, parent.TryGetValue(e, out var p) ? p : null);
+        }
+
+        var result = new List<Entry>();
+
+        foreach (var main in entries.Where(e => !e.Child).OrderBy(e => e.Title, StringComparer.OrdinalIgnoreCase))
+        {
+            result.Add(main);
+            result.AddRange(entries.Where(e => parent.TryGetValue(e, out var p) && p == main)
+                .OrderBy(e => e.Title, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.Spell.Name));
+        }
+
+        return result;
+    }
+
+    private static string TipFor(Entry e, Entry parentEntry)
+    {
+        var lines = new List<string>
+        {
+            $"<b>{e.Title}</b>   ({e.Spell.Name})",
+            DmTooltip.Source(e.Spell.ContentPack),
+            $"{e.LevelText}, {e.School}" + (e.Classes.Count > 0 ? "  -  " + string.Join(", ", e.Classes.OrderBy(c => c)) : "  -  on no class list")
+        };
+
+        if (parentEntry != null)
+        {
+            lines.Add(parentEntry.Spell.SpellsBundle
+                ? $"Part of: {parentEntry.Title}"
+                : $"Variant of: {parentEntry.Title}  ({parentEntry.Spell.Name})");
+        }
+
+        var description = DmTooltip.Description(e.Spell.GuiPresentation);
+
+        if (description.Length > 0)
+        {
+            lines.Add(string.Empty);
+            lines.Add(description);
+        }
+
+        return string.Join("\n", lines);
     }
 
     private static void ApplyFiltersIfNeeded()
@@ -398,7 +521,9 @@ internal static class DmSpellTool
         var text = _search.Trim();
 
         _filtered = _all.Where(x =>
-                (text.Length == 0 || x.Title.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0)
+                (_showVariants || !x.Variant)
+                && (text.Length == 0 || x.Title.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0
+                                  || x.Spell.Name.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0)
                 && (FilterValues[0] == "All" || x.Classes.Contains(FilterValues[0]))
                 && (FilterValues[1] == "All" || x.LevelText == FilterValues[1])
                 && (FilterValues[2] == "All" || x.School == FilterValues[2])

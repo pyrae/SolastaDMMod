@@ -29,6 +29,12 @@ internal static class DmSpawnMenu
         public string Type;
         public int Ac;
         public int Hp;
+        public MonsterDefinition Definition;
+        public bool Child;               // shown indented under its standard monster
+        public string Note = string.Empty;
+        public string Tip;
+        public string List;              // Dungeon Maker list: Monsters / NPCs / Story & summons
+        public string Faction;           // Hostile monsters / Neutral monsters / Party / Other (story factions)
     }
 
     private static List<Entry> _all;
@@ -42,7 +48,13 @@ internal static class DmSpawnMenu
     private static string _crFilter = "All";
     private static string _typeFilter = "All";
     private static bool _filtersChanged = true;
-    private static int _openDropdown;            // 0 none, 1 CR, 2 type
+    private static int _openDropdown;            // 0 none, 1 CR, 2 type, 3 list, 4 faction
+    private static string _listFilter = "All";
+    private static string _factionFilter = "All";
+    private static Rect _dropdownButtonRect;      // the open filter's button (menu-area coordinates)
+    private static GUIStyle _filterStyle;
+    private static readonly List<string> ListOptions = new() { "All", "Monsters", "NPCs", "Story & summons" };
+    private static readonly List<string> FactionOptions = new() { "All", "Hostile monsters", "Neutral monsters", "Party", "Other (story factions)" };
     private static int _tab;                     // 0 Spawn monsters, 1 Party, 2 Cast spell, 3 Teleport, 4 Control, 5 Items, 6 Settings
     internal const int ControlTab = 4;
     internal const int ItemsTab = 5;
@@ -433,7 +445,7 @@ internal static class DmSpawnMenu
 
         foreach (var monster in DatabaseRepository.GetDatabase<MonsterDefinition>())
         {
-            if (monster == null)
+            if (monster == null || (monster.GuiPresentation != null && monster.GuiPresentation.Hidden))
             {
                 continue;
             }
@@ -471,25 +483,153 @@ internal static class DmSpawnMenu
                 CrText = FormatCr(monster.ChallengeRating),
                 Type = type,
                 Ac = monster.ArmorClass,
-                Hp = monster.StandardHitPoints
+                Hp = monster.StandardHitPoints,
+                Definition = monster,
+                List = monster.DungeonMakerPresence switch
+                {
+                    MonsterDefinition.DungeonMaker.Monster => "Monsters",
+                    MonsterDefinition.DungeonMaker.NPC => "NPCs",
+                    _ => "Story & summons"
+                },
+                Faction = monster.DefaultFaction switch
+                {
+                    "HostileMonsters" => "Hostile monsters",
+                    "NeutralMonsters" or "Neutral" => "Neutral monsters",
+                    "Party" => "Party",
+                    _ => "Other (story factions)"
+                }
             });
         }
 
-        // Several database entries can share a display name (story versions, summons...):
-        // show the internal name next to those so the DM can tell them apart.
-        foreach (var group in _all.GroupBy(e => e.Title).Where(g => g.Count() > 1))
-        {
-            foreach (var entry in group)
-            {
-                entry.Title = $"{entry.Title}  [{entry.Name}]";
-            }
-        }
-
-        _all = _all.OrderBy(e => e.Title, StringComparer.OrdinalIgnoreCase).ToList();
+        _all = Arrange(_all);
         _crOptions = new[] { "All" }.Concat(_all.Select(e => e.Cr).Distinct().OrderBy(c => c).Select(FormatCr)).ToList();
         _typeOptions = new[] { "All" }.Concat(_all.Select(e => e.Type).Where(t => t.Length > 0).Distinct()
             .OrderBy(t => t, StringComparer.OrdinalIgnoreCase)).ToList();
 
+    }
+
+    // Story / summon / wild-shape copies go indented under their standard monster (Pyrae, 2026-11-08).
+    // Group = the monster the game names as its "bestiary reference" (its standard version), else
+    // the same display name. Main entry: in the Dungeon Maker's monster list first, then NPC list,
+    // then not in the Dungeon Maker at all (story-only); a copy that points to a standard version
+    // never leads; base game before DLC before Unfinished Business. Children show their internal
+    // name and why they differ; the hover box says where each comes from.
+    private static List<Entry> Arrange(List<Entry> entries)
+    {
+        var byName = entries.ToDictionary(e => e.Name);
+        var campaign = new HashSet<string>(
+            ServiceRepository.GetService<ISessionService>()?.Session?.UserCampaign?.UserMonsters?.Select(u => u.InternalName)
+            ?? Enumerable.Empty<string>());
+
+        string GroupKey(Entry e)
+        {
+            var reference = e.Definition.BestiaryReference;
+            return reference != null && byName.TryGetValue(reference.Name, out var standard) ? standard.Title : e.Title;
+        }
+
+        int Presence(Entry e) => e.Definition.DungeonMakerPresence switch
+        {
+            MonsterDefinition.DungeonMaker.Monster => 0,
+            MonsterDefinition.DungeonMaker.NPC => 1,
+            _ => 2
+        };
+
+        int Pack(Entry e) => e.Definition.ContentPack == GamingPlatformDefinitions.ContentPack.BaseGame ? 0
+            : (int)e.Definition.ContentPack == 9999 ? 2 : 1;
+
+        var parent = new Dictionary<Entry, Entry>();
+
+        foreach (var group in entries.GroupBy(GroupKey).Where(g => g.Count() > 1))
+        {
+            var main = group
+                .OrderBy(e => campaign.Contains(e.Name) ? 1 : 0)
+                .ThenBy(Presence)
+                .ThenBy(e => e.Definition.BestiaryReference != null ? 1 : 0)
+                .ThenBy(Pack)
+                .ThenBy(e => e.Name.Length)
+                .First();
+
+            foreach (var other in group.Where(e => e != main))
+            {
+                parent[other] = main;
+            }
+        }
+
+        foreach (var e in entries)
+        {
+            e.Child = parent.ContainsKey(e);
+            var tags = new List<string>();
+
+            if (e.Child)
+            {
+                tags.Add(e.Name);
+            }
+
+            if (campaign.Contains(e.Name))
+            {
+                tags.Add("your campaign");
+            }
+            else if (e.Child)
+            {
+                switch (Presence(e))
+                {
+                    case 1:
+                        tags.Add("NPC");
+                        break;
+                    case 2:
+                        tags.Add("story-only");
+                        break;
+                }
+            }
+
+            e.Note = tags.Count > 0 ? "  [" + string.Join(" · ", tags) + "]" : string.Empty;
+            e.Tip = MonsterTip(e, parent.TryGetValue(e, out var p) ? p : null, campaign.Contains(e.Name));
+        }
+
+        var result = new List<Entry>();
+
+        foreach (var main in entries.Where(e => !e.Child).OrderBy(e => e.Title, StringComparer.OrdinalIgnoreCase))
+        {
+            result.Add(main);
+            result.AddRange(entries.Where(e => parent.TryGetValue(e, out var p) && p == main)
+                .OrderBy(Presence).ThenBy(e => e.Title, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.Name));
+        }
+
+        return result;
+    }
+
+    private static string MonsterTip(Entry e, Entry standard, bool campaign)
+    {
+        var m = e.Definition;
+        var presence = m.DungeonMakerPresence switch
+        {
+            MonsterDefinition.DungeonMaker.Monster => "in the Dungeon Maker's monster list",
+            MonsterDefinition.DungeonMaker.NPC => "in the Dungeon Maker's NPC list",
+            _ => "not in the Dungeon Maker (story-only / summon / wild shape)"
+        };
+
+        var lines = new List<string>
+        {
+            $"<b>{e.Title}</b>   ({e.Name})",
+            DmTooltip.Source(m.ContentPack, campaign),
+            $"CR {e.CrText}, {e.Type}, AC {e.Ac}, HP {e.Hp}",
+            presence + (string.IsNullOrEmpty(m.DefaultFaction) ? string.Empty : $"; faction {m.DefaultFaction}")
+        };
+
+        if (standard != null)
+        {
+            lines.Add($"Version of: {standard.Title}  ({standard.Name})");
+        }
+
+        var description = DmTooltip.Description(m.GuiPresentation);
+
+        if (description.Length > 0)
+        {
+            lines.Add(string.Empty);
+            lines.Add(description);
+        }
+
+        return string.Join("\n", lines);
     }
 
     private static string FormatCr(float cr) => cr switch
@@ -516,7 +656,9 @@ internal static class DmSpawnMenu
                  || e.Title.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0
                  || e.Name.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0)
                 && (_crFilter == "All" || e.CrText == _crFilter)
-                && (_typeFilter == "All" || e.Type == _typeFilter))
+                && (_typeFilter == "All" || e.Type == _typeFilter)
+                && (_listFilter == "All" || e.List == _listFilter)
+                && (_factionFilter == "All" || e.Faction == _factionFilter))
             .ToList();
 
         if (_selected != null && !_filtered.Contains(_selected))
@@ -709,23 +851,17 @@ internal static class DmSpawnMenu
             return;
         }
 
-        // --- Search + filters
-        GUILayout.BeginHorizontal();
+        // --- Search, then the filters under it (Pyrae, 2026-11-08)
         GUI.SetNextControlName("DmSpawnSearch");
         _search = GUILayout.TextField(_search, GUILayout.Height(30), GUILayout.ExpandWidth(true));
 
-        if (GUILayout.Button($"Challenge: {_crFilter}  ▾", GUILayout.Width(190), GUILayout.Height(30)))
-        {
-            _openDropdown = _openDropdown == 1 ? 0 : 1;
-            _dropdownScroll = Vector2.zero;
-        }
-
-        if (GUILayout.Button($"Type: {_typeFilter}  ▾", GUILayout.Width(220), GUILayout.Height(30)))
-        {
-            _openDropdown = _openDropdown == 2 ? 0 : 2;
-            _dropdownScroll = Vector2.zero;
-        }
-
+        _filterStyle ??= new GUIStyle(GUI.skin.button) { fontSize = 15, padding = new RectOffset(10, 10, 4, 4) };
+        GUILayout.BeginHorizontal();
+        FilterButton(1, $"Challenge: {_crFilter}  ▾", e);
+        FilterButton(2, $"Type: {_typeFilter}  ▾", e);
+        FilterButton(3, $"List: {_listFilter}  ▾", e);
+        FilterButton(4, $"Faction: {_factionFilter}  ▾", e);
+        GUILayout.FlexibleSpace();
         GUILayout.EndHorizontal();
 
         if (_focusSearch)
@@ -736,7 +872,14 @@ internal static class DmSpawnMenu
 
         GUILayout.Label($"{_filtered.Count} of {_all.Count} monsters");
 
-        // --- List
+        // --- List. While a filter list is open the mouse wheel belongs to it, not to this list.
+        var wheelForDropdown = _openDropdown != 0 && e.type == EventType.ScrollWheel;
+
+        if (wheelForDropdown)
+        {
+            e.type = EventType.Ignore;
+        }
+
         _listScroll = GUILayout.BeginScrollView(_listScroll, GUILayout.ExpandHeight(true));
 
         foreach (var entry in _filtered)
@@ -745,12 +888,17 @@ internal static class DmSpawnMenu
             var style = isSelected ? _rowSelectedStyle : _rowStyle;
 
             GUILayout.BeginHorizontal(style, GUILayout.Height(30));
-            GUILayout.Label(entry.Title, style, GUILayout.ExpandWidth(true));
+            GUILayout.Label((entry.Child ? "      ↳ " : string.Empty) + entry.Title + entry.Note, style, GUILayout.ExpandWidth(true));
             GUILayout.Label($"CR {entry.CrText}     {entry.Type.ToUpperInvariant()}     AC {entry.Ac}     HP {entry.Hp}",
                 _rowRightStyle, GUILayout.Width(420));
             GUILayout.EndHorizontal();
 
             var rowRect = GUILayoutUtility.GetLastRect();
+
+            if (_openDropdown == 0)
+            {
+                DmTooltip.ForLastRow(entry.Tip);
+            }
 
             if (_openDropdown == 0 && e.type == EventType.MouseDown && e.button == 0 && rowRect.Contains(e.mousePosition))
             {
@@ -766,6 +914,12 @@ internal static class DmSpawnMenu
         }
 
         GUILayout.EndScrollView();
+        DmTooltip.EndList();
+
+        if (wheelForDropdown)
+        {
+            e.type = EventType.ScrollWheel;
+        }
 
         // --- Bottom: row 1 = selection + how many; row 2 = surprise + buttons
         GUILayout.Space(6);
@@ -792,8 +946,10 @@ internal static class DmSpawnMenu
         GUILayout.BeginHorizontal();
         GUILayout.Label("If outside combat:", _labelStyle, GUILayout.Width(170), GUILayout.Height(34));
         var mode = (int)DmSpawn.CurrentMode;
-        var newMode = GUILayout.Toolbar(mode, new[] { "No surprise", "Party surprised", "Monsters surprised", "No fight yet" },
-            _bigButtonStyle, GUILayout.Height(34), GUILayout.ExpandWidth(true));
+        // Equal-width buttons, just wide enough for the longest label (Pyrae: less empty space).
+        var modeLabels = new[] { "No surprise", "Party surprised", "Monsters surprised", "No fight yet" };
+        var modeWidth = modeLabels.Max(l => _bigButtonStyle.CalcSize(new GUIContent(l)).x) + 14f;
+        var newMode = GUILayout.Toolbar(mode, modeLabels, _bigButtonStyle, GUILayout.Height(34), GUILayout.Width(modeWidth * modeLabels.Length));
 
         if (newMode != mode)
         {
@@ -884,6 +1040,20 @@ internal static class DmSpawnMenu
         }
     }
 
+    private static void FilterButton(int id, string text, Event e)
+    {
+        if (GUILayout.Button(text, _filterStyle, GUILayout.Height(30)))
+        {
+            _openDropdown = _openDropdown == id ? 0 : id;
+            _dropdownScroll = Vector2.zero;
+        }
+
+        if (e.type == EventType.Repaint && _openDropdown == id)
+        {
+            _dropdownButtonRect = GUILayoutUtility.GetLastRect();
+        }
+    }
+
     private static void DrawDropdown()
     {
         if (_openDropdown == 0)
@@ -891,10 +1061,18 @@ internal static class DmSpawnMenu
             return;
         }
 
-        var options = _openDropdown == 1 ? _crOptions : _typeOptions;
-        var x = _openDropdown == 1 ? _window.xMax - 12 - 220 - 190 - 8 : _window.xMax - 12 - 220;
-        var w = _openDropdown == 1 ? 190f : 220f;
-        var rect = new Rect(x, _window.y + TitleHeight + 8 + 34 + 34, w, Mathf.Min(360f, options.Count * 26f + 8));
+        var options = _openDropdown switch
+        {
+            1 => _crOptions,
+            2 => _typeOptions,
+            3 => ListOptions,
+            _ => FactionOptions
+        };
+
+        // Under its button (the menu area starts at x + 12, y + title + 8).
+        var w = Mathf.Max(_dropdownButtonRect.width, 240f);
+        var rect = new Rect(_window.x + 12 + _dropdownButtonRect.x, _window.y + TitleHeight + 8 + _dropdownButtonRect.yMax + 2,
+            w, Mathf.Min(360f, options.Count * 26f + 8));
 
         GUI.Box(rect, string.Empty);
         GUI.Box(rect, string.Empty);
@@ -905,13 +1083,20 @@ internal static class DmSpawnMenu
         {
             if (GUILayout.Button(option, GUILayout.Height(24)))
             {
-                if (_openDropdown == 1)
+                switch (_openDropdown)
                 {
-                    _crFilter = option;
-                }
-                else
-                {
-                    _typeFilter = option;
+                    case 1:
+                        _crFilter = option;
+                        break;
+                    case 2:
+                        _typeFilter = option;
+                        break;
+                    case 3:
+                        _listFilter = option;
+                        break;
+                    default:
+                        _factionFilter = option;
+                        break;
                 }
 
                 _filtersChanged = true;

@@ -401,11 +401,12 @@ internal static class DmTeleport
     // Within this map: the move itself (every PC, at the scheduled tick)
     // ============================================================================================
 
-    internal static IEnumerator TeleportAsync(string sender, string[] ids, int[] cell, int orientation)
+    // quiet = no Misty Step effect and no "Teleported" message (a returning sidelined hero being placed).
+    internal static IEnumerator TeleportAsync(string sender, string[] ids, int[] cell, int orientation, bool quiet = false)
     {
         try
         {
-            Teleport(sender, ids, new int3(cell[0], cell[1], cell[2]), (LocationDefinitions.Orientation)orientation);
+            Teleport(sender, ids, new int3(cell[0], cell[1], cell[2]), (LocationDefinitions.Orientation)orientation, quiet);
         }
         catch (Exception ex)
         {
@@ -416,7 +417,7 @@ internal static class DmTeleport
         yield break;
     }
 
-    private static void Teleport(string sender, string[] ids, int3 destination, LocationDefinitions.Orientation orientation)
+    private static void Teleport(string sender, string[] ids, int3 destination, LocationDefinitions.Orientation orientation, bool quiet)
     {
         var characters = ServiceRepository.GetService<IGameLocationCharacterService>();
         var positioning = ServiceRepository.GetService<IGameLocationPositioningService>();
@@ -452,9 +453,17 @@ internal static class DmTeleport
                 continue;
             }
 
-            PlayMistyStep(character);               // leaving
+            if (!quiet)
+            {
+                PlayMistyStep(character);           // leaving
+            }
+
             positioning.TeleportCharacter(character, position, orientation);
-            PlayMistyStep(character);               // arriving
+
+            if (!quiet)
+            {
+                PlayMistyStep(character);           // arriving
+            }
             moved.Add(character.Name);
         }
 
@@ -462,7 +471,13 @@ internal static class DmTeleport
                    (failed.Count > 0 ? $"; no room for: {string.Join(", ", failed)}" : string.Empty);
         Main.Log(text);
 
-        if (DmNetwork.IsHost)
+        if (DmNetwork.IsHost && quiet)
+        {
+            DmOverlay.Show(failed.Count == 0
+                ? $"{string.Join(", ", moved)} is back, where you clicked."
+                : $"No room near that spot for {string.Join(", ", failed)} - they are back where they were sidelined.");
+        }
+        else if (DmNetwork.IsHost)
         {
             DmOverlay.Show(failed.Count == 0
                 ? $"Teleported {moved.Count} character(s)."

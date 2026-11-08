@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using HarmonyLib;
+using TA;
 using UnityEngine;
 
 namespace SolastaDMMod;
@@ -249,4 +251,116 @@ internal static class DmFog
     }
 
     internal static string StrengthText => (Strength * 100f).ToString("0", CultureInfo.InvariantCulture) + "%";
+}
+
+// Reset fog (Settings, with a confirm click; Pyrae, 2026-11-08): the whole current map becomes
+// unexplored again, on every PC (the "explored" marks are game state and are saved). The heroes'
+// surroundings re-reveal at once, as when entering a map; monsters standing in re-fogged areas
+// disappear from the players' screens again. Decorations the game unhid the first time an area was
+// explored stay visible (they are only ever switched on).
+internal static class DmFogReset
+{
+    private static readonly AccessTools.FieldRef<GameLocationVisibilityManager, HashSet<int3>> ExploredOrigins =
+        AccessTools.FieldRefAccess<GameLocationVisibilityManager, HashSet<int3>>("visitedCellsOriginsExplorationCache");
+
+    private static readonly AccessTools.FieldRef<GameLocationVisibilityManager, HashSet<GameLocationCharacter>> DirtyLineOfSight =
+        AccessTools.FieldRefAccess<GameLocationVisibilityManager, HashSet<GameLocationCharacter>>("dirtyCharacterLineOfSight");
+
+    private static readonly AccessTools.FieldRef<GraphicsFogOfWarManager, HashSet<int3>> PostLoadVisited =
+        AccessTools.FieldRefAccess<GraphicsFogOfWarManager, HashSet<int3>>("postLoadVisitedCells");
+
+    private static readonly System.Reflection.MethodInfo OccupationChanged = AccessTools.Method(typeof(GameLocationVisibilityManager), "OccupationChanged");
+    private static readonly System.Reflection.MethodInfo ClearTexture = AccessTools.Method(typeof(GraphicsFogOfWarManager), "ClearTexture");
+    private static readonly System.Reflection.MethodInfo ApplyTexture = AccessTools.Method(typeof(GraphicsFogOfWarManager), "InstantApplyToTexture");
+
+    internal static void Request()
+    {
+        if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost)
+        {
+            DmOverlay.Show("Reset fog: only the host (DM) can do this, in multiplayer.");
+            return;
+        }
+
+        DmNetwork.Send(DmNetwork.DmCommand.ResetFog, 0);
+    }
+
+    // Every PC, same tick.
+    internal static System.Collections.IEnumerator ResetAsync(string sender)
+    {
+        try
+        {
+            Reset();
+            Main.Log($"Fog reset by {sender}");
+
+            if (DmNetwork.IsHost)
+            {
+                DmOverlay.Show("Fog reset: the whole map is unexplored again.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Main.Log("Fog reset failed: " + ex);
+
+            if (DmNetwork.IsHost)
+            {
+                DmOverlay.Show("Fog reset failed - see the log.");
+            }
+        }
+
+        yield break;
+    }
+
+    private static void Reset()
+    {
+        var location = Gui.GameLocation;
+
+        if (location == null)
+        {
+            return;
+        }
+
+        // 1. The game's "explored" marks.
+        foreach (var sector in location.GameSectors)
+        {
+            var grid = new GridAccessor(sector);
+
+            foreach (var position in grid.sectorBounds.EnumerateAllPositionsWithin())
+            {
+                var cell = grid.GetCellIdUnsafe(position);
+
+                if (cell != CellId.Invalid)
+                {
+                    grid.SetVisitedUnsafe(cell, false);
+                }
+            }
+        }
+
+        // 2. Who stands on explored ground (drives what the players see), and the heroes look again.
+        var characters = ServiceRepository.GetService<IGameLocationCharacterService>();
+
+        if (ServiceRepository.GetService<IGameLocationVisibilityService>() is GameLocationVisibilityManager visibility && characters != null)
+        {
+            ExploredOrigins(visibility).Clear();
+
+            foreach (var c in characters.ValidCharacters.ToList())
+            {
+                OccupationChanged?.Invoke(visibility, new object[] { c });
+            }
+
+            var dirty = DirtyLineOfSight(visibility);
+
+            foreach (var c in characters.PartyCharacters.Concat(characters.GuestCharacters))
+            {
+                dirty.Add(c);
+            }
+        }
+
+        // 3. The fog picture.
+        if (ServiceRepository.GetService<IGraphicsFogOfWarService>() is GraphicsFogOfWarManager fog)
+        {
+            ClearTexture?.Invoke(fog, null);
+            PostLoadVisited(fog).Clear();
+            ApplyTexture?.Invoke(fog, null);
+        }
+    }
 }

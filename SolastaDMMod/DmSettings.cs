@@ -61,6 +61,8 @@ internal static class DmSettings
         }
     }
 
+    private static float _resetFogConfirmUntil;
+
     // --- Panel -----------------------------------------------------------------------------------
 
     internal static void DrawPanel(GUIStyle labelStyle, GUIStyle buttonStyle)
@@ -161,6 +163,29 @@ internal static class DmSettings
         }
 
         GUILayout.Label("  0% = clear, 100% = solid", labelStyle);
+        GUILayout.FlexibleSpace();
+        GUILayout.EndHorizontal();
+
+        // Reset fog: everyone's map becomes unexplored again - needs a second click to confirm.
+        GUILayout.BeginHorizontal();
+        var confirming = Time.realtimeSinceStartup < _resetFogConfirmUntil;
+
+        if (GUILayout.Button(confirming ? "Click again to reset the fog" : "Reset fog...", buttonStyle, GUILayout.Width(300), GUILayout.Height(34)))
+        {
+            if (confirming)
+            {
+                _resetFogConfirmUntil = 0f;
+                DmFogReset.Request();
+            }
+            else
+            {
+                _resetFogConfirmUntil = Time.realtimeSinceStartup + 5f;
+            }
+        }
+
+        GUILayout.Label(confirming
+            ? "  The whole map becomes unexplored again on every PC (saved with the game)."
+            : "  Makes the whole current map unexplored again, for everyone.", labelStyle);
         GUILayout.FlexibleSpace();
         GUILayout.EndHorizontal();
     }

@@ -189,7 +189,7 @@ internal static class DmExport
 
             try
             {
-                cost = i.Costs == null ? string.Empty : Gui.FormatCosts(i.Costs);
+                cost = DmItems.PlainCost(i.Costs);
             }
             catch
             {

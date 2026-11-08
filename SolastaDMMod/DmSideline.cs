@@ -205,6 +205,111 @@ internal static class DmSideline
     internal static bool IsSidelined(RulesetCharacter character) =>
         character != null && character.Tags.Contains(Tag);
 
+    // --- Return and place: click where the returning character appears (Pyrae, 2026-11-06/08) -------
+    // Sends the return, then a quiet teleport (no Misty Step) to the clicked spot; both run on the
+    // same tick on every PC, in that order. No room there -> they stay where they were sidelined.
+
+    private static GameLocationCharacter _placing;
+    private static bool _clickReady;
+
+    internal static bool IsTargeting => _placing != null;
+
+    private static void StartPlacing(GameLocationCharacter character)
+    {
+        if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost)
+        {
+            DmOverlay.Show("Only the host (DM) can return characters, in multiplayer.");
+            return;
+        }
+
+        _placing = character;
+        _clickReady = false;
+        DmSpawnMenu.Close();
+        DmOverlay.Show($"Click where {character.Name} should appear (right-click or Esc cancels).");
+    }
+
+    internal static void CancelPlacing(string why)
+    {
+        if (_placing == null)
+        {
+            return;
+        }
+
+        _placing = null;
+
+        if (why != null)
+        {
+            DmOverlay.Show(why);
+        }
+    }
+
+    internal static void Update()
+    {
+        if (_placing == null)
+        {
+            return;
+        }
+
+        if (Gui.GameLocation == null)
+        {
+            CancelPlacing(null);
+            return;
+        }
+
+        if (!_clickReady && !Input.GetMouseButton(0))
+        {
+            _clickReady = true;
+        }
+
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            CancelPlacing("Return cancelled.");
+        }
+    }
+
+    internal static bool HandleMapClick(Cursor cursor, bool isMainClick)
+    {
+        if (_placing == null)
+        {
+            return false;
+        }
+
+        if (!isMainClick || !_clickReady)
+        {
+            return true;
+        }
+
+        if (cursor is not CursorLocation location || !location.HoveredLocationSectorID.IsValid)
+        {
+            DmOverlay.Show("No floor under the mouse - pick another spot.");
+            return true;
+        }
+
+        var character = _placing;
+        var cell = location.HoveredLocation;
+        _placing = null;
+
+        RequestSet(character, false);
+        DmNetwork.Send(DmNetwork.DmCommand.TeleportCharacters,
+            new[] { character.RulesetCharacter.Guid.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+            new[] { cell.x, cell.y, cell.z },
+            (int)character.Orientation,
+            true);
+
+        return true;
+    }
+
+    internal static bool HandleRightClick()
+    {
+        if (_placing == null)
+        {
+            return false;
+        }
+
+        CancelPlacing("Return cancelled.");
+        return true;
+    }
+
     // --- Party tab in the DM menu ---------------------------------------------
 
     private static Vector2 _scroll;
@@ -219,8 +324,8 @@ internal static class DmSideline
             return;
         }
 
-        GUILayout.Label("Sideline a character whose player is absent: they leave the fights and the map, " +
-                        "get no XP, and come back where they were when you return them. Outside combat only.",
+        GUILayout.Label("Sideline a character whose player is absent: they leave the fights and the map and " +
+                        "get no XP. Return them where they were, or click where they should appear. Outside combat only.",
             labelStyle);
         GUILayout.Space(8);
 
@@ -250,9 +355,14 @@ internal static class DmSideline
         GUILayout.Label(character.Name, labelStyle, GUILayout.Width(320));
         GUILayout.Label(sidelined ? "SIDELINED" : "Active", labelStyle, GUILayout.Width(160));
 
-        if (GUILayout.Button(sidelined ? "Return" : "Sideline", buttonStyle, GUILayout.Width(160), GUILayout.Height(32)))
+        if (GUILayout.Button(sidelined ? "Return where they were" : "Sideline", buttonStyle, GUILayout.Width(sidelined ? 270 : 160), GUILayout.Height(32)))
         {
             RequestSet(character, !sidelined);
+        }
+
+        if (sidelined && GUILayout.Button("Return and place...", buttonStyle, GUILayout.Width(230), GUILayout.Height(32)))
+        {
+            StartPlacing(character);
         }
 
         GUILayout.FlexibleSpace();

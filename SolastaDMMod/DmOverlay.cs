@@ -45,6 +45,7 @@ internal sealed class DmOverlay : MonoBehaviour
         DmSession.Update();
         DmFog.Update();
         DmHide.Update();
+        DmSideline.Update();
         DmSettings.Update();
         DmSurprise.Update();
         DmCamera.Update();
@@ -89,6 +90,7 @@ internal sealed class DmOverlay : MonoBehaviour
         // the menu tab underneath (Pyrae, 2026-11-07).
         var e = Event.current;
         var hideFromMenu = (e.isMouse || e.type == EventType.ScrollWheel) && DmToolbar.IsMouseOver();
+        DmTooltip.Begin();
         var eventType = e.type;
 
         if (hideFromMenu)
@@ -123,6 +125,9 @@ internal sealed class DmOverlay : MonoBehaviour
         {
             DrawBox(DmWipe.Pending ? "PARTY WIPE - DM DECIDING" : DmSurprise.Pending ? "MONSTERS SPOTTED - DM DECIDING" : "PAUSED BY DM", 30f, 520f, 56f, settings, y, bold: true);
         }
+
+        // Hover description of a spell / monster list row - drawn last, on top of everything.
+        DmTooltip.Draw();
     }
 
     // Box and text drawn separately, each with its own size and opacity. The box grows taller if

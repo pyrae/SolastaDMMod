@@ -42,7 +42,8 @@ internal sealed class DmNetwork : IOnEventCallback
         EndTurn = 17,
         SkipTurn = 18,
         InitiativeMove = 19,
-        SetHidden = 20
+        SetHidden = 20,
+        ResetFog = 21
     }
 
     private static readonly DmNetwork Instance = new();
@@ -149,7 +150,8 @@ internal sealed class DmNetwork : IOnEventCallback
                 DmCommand.WipeDecision => DmWipe.DecideAsync(sender, (bool)data[3]),
                 DmCommand.CastSpell => DmSpellTool.CastAsync(sender, (string)data[3], (int)data[4], (int)data[5],
                     (bool)data[6], (int)data[7], (string[])data[8], (float[])data[9]),
-                DmCommand.TeleportCharacters => DmTeleport.TeleportAsync(sender, (string[])data[3], (int[])data[4], (int)data[5]),
+                DmCommand.TeleportCharacters => DmTeleport.TeleportAsync(sender, (string[])data[3], (int[])data[4], (int)data[5],
+                    data.Length > 6 && (bool)data[6]),
                 DmCommand.SurpriseSpotted => DmSurprise.SpottedAsync((long)data[3], (long)data[4]),
                 DmCommand.SurpriseChoice => DmSurprise.ChoiceAsync(sender, (int)data[3]),
                 DmCommand.ControlTake => DmControl.TakeAsync(sender, (string[])data[3]),
@@ -162,6 +164,7 @@ internal sealed class DmNetwork : IOnEventCallback
                 DmCommand.SkipTurn => DmTurns.SkipTurnAsync(sender, (string)data[3], (bool)data[4]),
                 DmCommand.InitiativeMove => DmTurns.MoveAsync(sender, (string)data[3], (int)data[4]),
                 DmCommand.SetHidden => DmHide.SetHiddenAsync(sender, (string)data[3], (bool)data[4]),
+                DmCommand.ResetFog => DmFogReset.ResetAsync(sender),
                 _ => null
             };
 
