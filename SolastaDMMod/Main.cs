@@ -19,6 +19,7 @@ public static class Main
 
         // Listen for our DM network messages from now on.
         DmNetwork.Register();
+        DmSession.Register();
 
         // A small invisible object that lives for the whole game session:
         // it watches the DM hotkey and draws on-screen messages.

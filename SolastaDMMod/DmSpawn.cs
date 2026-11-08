@@ -221,6 +221,13 @@ internal static class DmSpawn
         //    as a surprise attack: party surprised and the monster forced to initiative 99.)
         //    This mirrors how the game starts its own placed encounters (GameLocationManager):
         //    everyone rolls initiative normally; surprise is decided up front.
+        // Inside combat: join the fight at once (rolls initiative), the way summoned creatures do.
+        // Otherwise the game only adds it when the current turn ends (Pyrae, 2026-11-08).
+        if (inBattle)
+        {
+            JoinBattle(battleService.Battle, placed);
+        }
+
         var fight = inBattle
             ? (placed.Count == 1 ? "joins the battle" : "join the battle")
             : StartBattle(battleService, characterService, placed[0], mode);
@@ -229,6 +236,25 @@ internal static class DmSpawn
         var text = $"DM spawn from {sender}: {placed.Count} x {monsterName} - {fight}{skipped}";
         Main.Log(text);
         DmOverlay.Show(text);
+    }
+
+    private static readonly System.Reflection.MethodInfo IntroduceNewContender =
+        HarmonyLib.AccessTools.Method(typeof(GameLocationBattle), "IntroduceNewContender");
+
+    private static void JoinBattle(GameLocationBattle battle, List<GameLocationCharacter> monsters)
+    {
+        if (battle == null || IntroduceNewContender == null)
+        {
+            return;
+        }
+
+        foreach (var monster in monsters)
+        {
+            if (monster.Side == RuleDefinitions.Side.Enemy && !battle.InitiativeSortedContenders.Contains(monster))
+            {
+                IntroduceNewContender.Invoke(battle, new object[] { monster, null });
+            }
+        }
     }
 
     private static string StartBattle(

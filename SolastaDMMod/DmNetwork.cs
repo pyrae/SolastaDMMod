@@ -38,7 +38,10 @@ internal sealed class DmNetwork : IOnEventCallback
         ControlRelease = 13,
         ItemGive = 14,
         ItemTake = 15,
-        Coins = 16
+        Coins = 16,
+        EndTurn = 17,
+        SkipTurn = 18,
+        InitiativeMove = 19
     }
 
     private static readonly DmNetwork Instance = new();
@@ -61,7 +64,8 @@ internal sealed class DmNetwork : IOnEventCallback
 
     internal static bool IsMultiplayer => Net is { IsMultiplayerGame: true };
 
-    internal static bool IsHost => PhotonNetwork.IsMasterClient;
+    // The DM's PC: the original host. If the DM leaves, the new Photon master is NOT the DM (DmSession).
+    internal static bool IsHost => DmSession.IsDmPc;
 
     // --- Sending ---------------------------------------------------------
 
@@ -153,6 +157,9 @@ internal sealed class DmNetwork : IOnEventCallback
                 DmCommand.ItemGive => DmItems.GiveAsync(sender, (string)data[3], (int)data[4], (bool)data[5], (string)data[6], (int[])data[7]),
                 DmCommand.ItemTake => DmItems.TakeAsync(sender, (string)data[3], (string)data[4], (int)data[5], (int)data[6], (string)data[7], (int[])data[8]),
                 DmCommand.Coins => DmItems.CoinsAsync(sender, (int[])data[3], (bool)data[4]),
+                DmCommand.EndTurn => DmTurns.EndTurnAsync(sender, (string)data[3]),
+                DmCommand.SkipTurn => DmTurns.SkipTurnAsync(sender, (string)data[3], (bool)data[4]),
+                DmCommand.InitiativeMove => DmTurns.MoveAsync(sender, (string)data[3], (int)data[4]),
                 _ => null
             };
 

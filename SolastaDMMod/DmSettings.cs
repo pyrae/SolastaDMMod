@@ -135,6 +135,19 @@ internal static class DmSettings
 
         GUILayout.FlexibleSpace();
         GUILayout.EndHorizontal();
+
+        GUILayout.Space(16);
+        GUILayout.Label("LISTS", labelStyle);
+        GUILayout.BeginHorizontal();
+
+        if (GUILayout.Button("Export lists (CSV)", buttonStyle, GUILayout.Width(260), GUILayout.Height(34)))
+        {
+            DmExport.Export();
+        }
+
+        GUILayout.Label("  Writes monsters.csv, spells.csv and items.csv to Mods\\SolastaDMMod\\Export (open in Excel).", labelStyle);
+        GUILayout.FlexibleSpace();
+        GUILayout.EndHorizontal();
     }
 
     // Returns true if anything changed.

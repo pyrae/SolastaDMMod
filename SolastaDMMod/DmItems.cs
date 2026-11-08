@@ -598,7 +598,7 @@ internal static class DmItems
         }
     }
 
-    private static string TitleOf(ItemDefinition item)
+    internal static string TitleOf(ItemDefinition item)
     {
         string title;
 
@@ -614,7 +614,7 @@ internal static class DmItems
         return string.IsNullOrWhiteSpace(title) || title.Contains("/&") ? item.Name : title.Trim();
     }
 
-    private static string CategoryOf(ItemDefinition item)
+    internal static string CategoryOf(ItemDefinition item)
     {
         if (item.IsWeapon) return "Weapon";
         if (item.IsAmmunition) return "Ammunition";
@@ -633,7 +633,7 @@ internal static class DmItems
         return "Other";
     }
 
-    private static string RarityTitle(RuleDefinitions.ItemRarity rarity) => rarity switch
+    internal static string RarityTitle(RuleDefinitions.ItemRarity rarity) => rarity switch
     {
         RuleDefinitions.ItemRarity.Common => "Common",
         RuleDefinitions.ItemRarity.Uncommon => "Uncommon",

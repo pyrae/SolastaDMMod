@@ -3,7 +3,8 @@ using UnityEngine;
 namespace SolastaDMMod;
 
 // Small always-visible DM toolbar (host only, on a map): "DM menu", "Control" (take over monsters by
-// clicking them) and "Pause" / "Resume" buttons.
+// clicking them) and "Pause" / "Resume" buttons. In combat a second row appears under it:
+// "End turn" (the current character's) and "Skip turn" (click a character: its next turn is skipped).
 // Drag the top strip to move it; drag the corner grip to resize it (the buttons grow with it).
 // Position and size are remembered between sessions (Unity PlayerPrefs on this PC).
 // The Ctrl+Shift hotkeys still work as a backup.
@@ -36,8 +37,12 @@ internal static class DmToolbar
         }
 
         var mouse = Input.mousePosition;
-        return _rect.Contains(new Vector2(mouse.x, Screen.height - mouse.y));
+        var point = new Vector2(mouse.x, Screen.height - mouse.y);
+        return _rect.Contains(point) || (DmTurns.InBattle && CombatRow.Contains(point));
     }
+
+    // In combat: a row under the toolbar, as tall as its buttons.
+    private static Rect CombatRow => new(_rect.x, _rect.yMax + 2, _rect.width, Mathf.Max(40f, _rect.height - TitleHeight));
 
     // Called every frame (from DmOverlay.Update): moving and resizing follow the mouse.
     internal static void Update()
@@ -130,6 +135,11 @@ internal static class DmToolbar
             DmPause.RequestToggle();
         }
 
+        if (DmTurns.InBattle)
+        {
+            DrawCombatRow();
+        }
+
         // Resize grip, bottom-right corner.
         var grip = new Rect(_rect.xMax - 18, _rect.yMax - 18, 16, 16);
         GUI.Label(grip, "◢", _gripStyle);
@@ -138,6 +148,39 @@ internal static class DmToolbar
         {
             _resizing = true;
             e.Use();
+        }
+    }
+
+    private static void DrawCombatRow()
+    {
+        var row = CombatRow;
+
+        GUI.Box(row, string.Empty);
+        GUI.Box(row, string.Empty);
+
+        var area = new Rect(row.x + 6, row.y + 4, row.width - 12, row.height - 8);
+        var half = (area.width - 6) / 2f;
+        var active = DmTurns.ActiveContender;
+
+        GUI.enabled = active != null;
+
+        if (GUI.Button(new Rect(area.x, area.y, half, area.height), active != null ? "End turn\n" + active.Name : "End turn", _buttonStyle))
+        {
+            DmTurns.RequestEndTurn();
+        }
+
+        GUI.enabled = true;
+
+        if (GUI.Button(new Rect(area.x + half + 6, area.y, half, area.height), DmTurns.IsPicking ? "Skip turn\n(click someone)" : "Skip turn...", _buttonStyle))
+        {
+            if (DmTurns.IsPicking)
+            {
+                DmTurns.Cancel("Skip turn cancelled.");
+            }
+            else
+            {
+                DmTurns.StartPicking();
+            }
         }
     }
 

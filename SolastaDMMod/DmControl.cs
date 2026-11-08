@@ -112,6 +112,9 @@ internal static class DmControl
 
         _scroll = GUILayout.BeginScrollView(_scroll, GUILayout.ExpandHeight(true));
 
+        // --- Turn order (combat only) ----------------------------------------------------------
+        DmTurns.DrawTurnOrder(labelStyle, buttonStyle);
+
         // --- Monsters the DM controls ---------------------------------------------------------
         var held = HeldCharacters().ToList();
         GUILayout.Label("MONSTERS YOU CONTROL", labelStyle);
@@ -1062,7 +1065,7 @@ internal static class DmControl
         NotMoving.Remove(c.Guid);
     }
 
-    private static void HideTurnUi()
+    internal static void HideTurnUi()
     {
         try
         {
