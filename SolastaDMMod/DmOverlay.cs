@@ -40,6 +40,7 @@ internal sealed class DmOverlay : MonoBehaviour
         DmSpellTool.Update();
         DmTeleport.Update();
         DmControl.Update();
+        DmItems.Update();
         DmSettings.Update();
         DmSurprise.Update();
         DmCamera.Update();

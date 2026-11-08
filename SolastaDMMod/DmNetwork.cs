@@ -35,7 +35,10 @@ internal sealed class DmNetwork : IOnEventCallback
         SurpriseChoice = 10,
         ControlTake = 11,
         ControlReactions = 12,
-        ControlRelease = 13
+        ControlRelease = 13,
+        ItemGive = 14,
+        ItemTake = 15,
+        Coins = 16
     }
 
     private static readonly DmNetwork Instance = new();
@@ -147,6 +150,9 @@ internal sealed class DmNetwork : IOnEventCallback
                 DmCommand.ControlTake => DmControl.TakeAsync(sender, (string[])data[3]),
                 DmCommand.ControlReactions => DmControl.ReactionsAsync((string)data[3], (bool)data[4]),
                 DmCommand.ControlRelease => DmControl.ReleaseAsync(sender, (string)data[3], (int)data[4], (int)data[5], (int)data[6]),
+                DmCommand.ItemGive => DmItems.GiveAsync(sender, (string)data[3], (int)data[4], (bool)data[5], (string)data[6], (int[])data[7]),
+                DmCommand.ItemTake => DmItems.TakeAsync(sender, (string)data[3], (string)data[4], (int)data[5], (int)data[6], (string)data[7], (int[])data[8]),
+                DmCommand.Coins => DmItems.CoinsAsync(sender, (int[])data[3], (bool)data[4]),
                 _ => null
             };
 
