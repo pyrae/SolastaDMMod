@@ -76,7 +76,7 @@ internal static class DmItems
     // Panel
     // ============================================================================================
 
-    internal static void DrawPanel(GUIStyle labelStyle, GUIStyle buttonStyle, float panelHeight)
+    internal static void DrawPanel(GUIStyle labelStyle, GUIStyle buttonStyle)
     {
         _smallButtonStyle ??= new GUIStyle(GUI.skin.button) { fontSize = 14, padding = new RectOffset(6, 6, 3, 3) };
         _rowStyle ??= new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleLeft, fontSize = 15 };
@@ -92,15 +92,14 @@ internal static class DmItems
 
         GUILayout.Space(6);
 
-        var extra = DmWipe.Pending || DmSurprise.Pending ? 140f : 0f;
 
         switch (_part)
         {
             case 0:
-                DrawGive(labelStyle, buttonStyle, panelHeight - extra);
+                DrawGive(labelStyle, buttonStyle);
                 break;
             case 1:
-                DrawTake(labelStyle, buttonStyle, panelHeight - extra);
+                DrawTake(labelStyle, buttonStyle);
                 break;
             default:
                 DrawCoins(labelStyle, buttonStyle);
@@ -112,7 +111,7 @@ internal static class DmItems
 
     // --- Give -----------------------------------------------------------------------------------
 
-    private static void DrawGive(GUIStyle labelStyle, GUIStyle buttonStyle, float panelHeight)
+    private static void DrawGive(GUIStyle labelStyle, GUIStyle buttonStyle)
     {
         BuildListIfNeeded();
 
@@ -152,8 +151,6 @@ internal static class DmItems
         GUI.enabled = _openFilter < 0;
 
         GUILayout.Label($"{_filtered.Count} item(s)   (Name / Category / Rarity / Weight / Price)", labelStyle);
-        var listHeight = Mathf.Max(100f, panelHeight - 330f);
-
         // While a filter list is open the mouse wheel belongs to it, not to this list.
         var wheelForPopup = _openFilter >= 0 && e.type == EventType.ScrollWheel;
 
@@ -162,7 +159,8 @@ internal static class DmItems
             e.type = EventType.Ignore;
         }
 
-        _listScroll = GUILayout.BeginScrollView(_listScroll, GUILayout.Height(listHeight));
+        // The list takes whatever room the rest of the tab leaves.
+        _listScroll = GUILayout.BeginScrollView(_listScroll, GUILayout.ExpandHeight(true));
 
         foreach (var entry in _filtered)
         {
@@ -298,7 +296,7 @@ internal static class DmItems
 
     // --- Take -----------------------------------------------------------------------------------
 
-    private static void DrawTake(GUIStyle labelStyle, GUIStyle buttonStyle, float panelHeight)
+    private static void DrawTake(GUIStyle labelStyle, GUIStyle buttonStyle)
     {
         var heroes = Heroes();
 
@@ -334,7 +332,7 @@ internal static class DmItems
         var slots = ItemSlots(from).ToList();
         GUILayout.Label($"{from.Name} has {slots.Count} item(s)   (carrying {Weight(from.CharacterInventory.ComputeCarriedWeight())} of {Weight(MaxCarry(from))})", labelStyle);
 
-        _takeScroll = GUILayout.BeginScrollView(_takeScroll, GUILayout.Height(Mathf.Max(100f, panelHeight - 330f)));
+        _takeScroll = GUILayout.BeginScrollView(_takeScroll, GUILayout.ExpandHeight(true));
         RulesetInventorySlot picked = null;
 
         foreach (var slot in slots)

@@ -108,7 +108,8 @@ internal static class DmTooltip
 
             var text = Gui.Localize(gui.Description);
 
-            if (text.Contains("/&"))
+            // Some entries have the placeholder "None" (or nothing useful) as their description.
+            if (text.Contains("/&") || text.Trim().Equals("None", System.StringComparison.OrdinalIgnoreCase))
             {
                 return string.Empty;
             }

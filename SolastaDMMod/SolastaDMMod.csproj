@@ -11,7 +11,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>SolastaDMMod</AssemblyName>
     <RootNamespace>SolastaDMMod</RootNamespace>
-    <Version>0.17.1</Version>
+    <Version>0.18.1</Version>
     <Nullable>disable</Nullable>
 
     <!-- Where Solasta is installed. Change this one line if the game moves. -->
@@ -37,6 +37,10 @@
     </Reference>
     <Reference Include="Unity.InputSystem">
       <HintPath>$(SolastaManaged)\Unity.InputSystem.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Cinemachine">
+      <HintPath>$(SolastaManaged)\Cinemachine.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="Assembly-CSharp">

@@ -126,6 +126,8 @@ internal sealed class DmOverlay : MonoBehaviour
             DrawBox(DmWipe.Pending ? "PARTY WIPE - DM DECIDING" : DmSurprise.Pending ? "MONSTERS SPOTTED - DM DECIDING" : "PAUSED BY DM", 30f, 520f, 56f, settings, y, bold: true);
         }
 
+        DmZoom.OnGUI();
+
         // Hover description of a spell / monster list row - drawn last, on top of everything.
         DmTooltip.Draw();
     }

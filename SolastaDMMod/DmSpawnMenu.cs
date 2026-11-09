@@ -809,11 +809,11 @@ internal static class DmSpawnMenu
 
             if (_tab == 2)
             {
-                DmSpellTool.DrawPanel(_labelStyle, _bigButtonStyle, _window.height - TitleHeight - 18);
+                DmSpellTool.DrawPanel(_labelStyle, _bigButtonStyle);
             }
             else
             {
-                DmItems.DrawPanel(_labelStyle, _bigButtonStyle, _window.height - TitleHeight - 18);
+                DmItems.DrawPanel(_labelStyle, _bigButtonStyle);
             }
 
             GUILayout.BeginHorizontal();
@@ -855,7 +855,7 @@ internal static class DmSpawnMenu
         GUI.SetNextControlName("DmSpawnSearch");
         _search = GUILayout.TextField(_search, GUILayout.Height(30), GUILayout.ExpandWidth(true));
 
-        _filterStyle ??= new GUIStyle(GUI.skin.button) { fontSize = 15, padding = new RectOffset(10, 10, 4, 4) };
+        _filterStyle ??= new GUIStyle(GUI.skin.button) { fontSize = 14, padding = new RectOffset(10, 10, 6, 6) };
         GUILayout.BeginHorizontal();
         FilterButton(1, $"Challenge: {_crFilter}  ▾", e);
         FilterButton(2, $"Type: {_typeFilter}  ▾", e);
@@ -1042,7 +1042,8 @@ internal static class DmSpawnMenu
 
     private static void FilterButton(int id, string text, Event e)
     {
-        if (GUILayout.Button(text, _filterStyle, GUILayout.Height(30)))
+        // No fixed height: the button grows to fit its text (Pyrae: text was taller than the button).
+        if (GUILayout.Button(text, _filterStyle))
         {
             _openDropdown = _openDropdown == id ? 0 : id;
             _dropdownScroll = Vector2.zero;

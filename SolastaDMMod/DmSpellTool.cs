@@ -97,7 +97,7 @@ internal static class DmSpellTool
     // Panel (drawn inside the DM menu)
     // ============================================================================================
 
-    internal static void DrawPanel(GUIStyle labelStyle, GUIStyle buttonStyle, float panelHeight)
+    internal static void DrawPanel(GUIStyle labelStyle, GUIStyle buttonStyle)
     {
         BuildListIfNeeded();
         LoadBonus();
@@ -152,10 +152,6 @@ internal static class DmSpellTool
 
         // Spell list
         GUILayout.Label($"{_filtered.Count} spell(s)   (Name / Level / School / Save / Target / Classes)", labelStyle);
-        // With nothing picked yet the cast settings aren't shown, so the list takes their room.
-        var listHeight = _selected == null
-            ? Mathf.Max(100f, panelHeight - 130f - (DmWipe.Pending || DmSurprise.Pending ? 140f : 0f))
-            : Mathf.Max(100f, panelHeight - 360f - (DmWipe.Pending || DmSurprise.Pending ? 140f : 0f));
         // While a filter list is open the mouse wheel belongs to it, not to this list.
         var wheelForPopup = _openFilter >= 0 && e.type == EventType.ScrollWheel;
 
@@ -164,7 +160,8 @@ internal static class DmSpellTool
             e.type = EventType.Ignore;
         }
 
-        _listScroll = GUILayout.BeginScrollView(_listScroll, GUILayout.Height(listHeight));
+        // The list takes whatever room the rest of the tab leaves (Pyrae: no gaps, nothing cut off).
+        _listScroll = GUILayout.BeginScrollView(_listScroll, GUILayout.ExpandHeight(true));
 
         foreach (var entry in _filtered)
         {
