@@ -19,11 +19,15 @@ namespace SolastaDMMod;
 // (boulder falls, lava...) have no animation of their own and stay out (Pyrae). None of them makes a
 // cloud object, so none needs a caster.
 //
-// "Traps" in the Cast spell tab: pick a trap, the save DC (the trap's own, or the DM's) and extra
-// damage dice; click the spot where it goes off, then the creatures it hits; right-click sets it
-// off (with nobody picked it is just the animation). A synced DM command (CastTrap): every PC plays
-// the trap's animation at the spot and runs the effect on the picked creatures through the game's
-// own trap code, on the same tick.
+// "Traps" tab of the DM menu (its own tab since v0.20.2; was part of Cast spell): pick a trap, the
+// save DC (the trap's own, or the DM's), the damage dice (fewer or more than the trap's own, never
+// below 1 die) and whether the combat log says "<trap> goes off" (off each time a trap is picked);
+// click the spot where it goes off, then the creatures it hits; right-click sets it off (with
+// nobody picked it is just the animation). A synced DM command (CastTrap): every PC plays the
+// trap's animation at the spot and runs the effect on the picked creatures through the game's own
+// trap code, on the same tick.
+// Pyrae, 2026-11-09 (v0.20.2): dice may go down to 1 die, up to +20 as before; the combat-log line
+// is chosen in this tab each time, not in Settings.
 internal static class DmTraps
 {
     private sealed class Entry
@@ -31,15 +35,17 @@ internal static class DmTraps
         internal EnvironmentEffectDefinition Trap;
         internal string Title, Damage, Save, Extra, Tip;
         internal int OwnDc;
+        internal int BaseDice;          // dice of the trap's first damage (0 = no damage)
     }
 
     private static List<Entry> _all;
     private static Entry _selected;
     private static Vector2 _scroll;
-    private static int _extraDice;
+    private static int _extraDice;                   // added to (or, below 0, taken off) the first damage's dice
+    private static bool _showInLog;                  // combat-log line "<trap> goes off" - off each time a trap is picked
     private static GUIStyle _rowStyle, _rowSelectedStyle;
 
-    // --- Panel (inside the Cast spell tab) --------------------------------------------------------
+    // --- Panel (the Traps tab) ----------------------------------------------------------------------
 
     internal static void DrawPanel(GUIStyle labelStyle, GUIStyle buttonStyle)
     {
@@ -57,6 +63,7 @@ internal static class DmTraps
             if (GUILayout.Button((entry == _selected ? "► " : "   ") + row, entry == _selected ? _rowSelectedStyle : _rowStyle, GUILayout.Height(26)))
             {
                 _selected = entry;
+                _showInLog = false;
             }
 
             DmTooltip.ForLastRow(entry.Tip);
@@ -72,30 +79,38 @@ internal static class DmTraps
             return;
         }
 
-        // Extra damage dice (added to the trap's first damage).
+        // Damage dice, more or fewer than the trap's own (on its first damage), never below 1 die.
+        var minExtra = _selected.BaseDice > 0 ? 1 - _selected.BaseDice : 0;
         GUILayout.BeginHorizontal();
-        GUILayout.Label("Extra damage dice", labelStyle, GUILayout.Width(200));
+        GUILayout.Label("Damage dice", labelStyle, GUILayout.Width(200));
 
         if (GUILayout.Button("–", buttonStyle, GUILayout.Width(40), GUILayout.Height(30)))
         {
             _extraDice--;
         }
 
-        _extraDice = Mathf.Clamp(_extraDice, 0, 20);
-        GUILayout.Label("+" + _extraDice.ToString(CultureInfo.InvariantCulture), labelStyle, GUILayout.Width(40));
+        _extraDice = Mathf.Clamp(_extraDice, minExtra, 20);
+        GUILayout.Label((_extraDice >= 0 ? "+" : string.Empty) + _extraDice.ToString(CultureInfo.InvariantCulture), labelStyle, GUILayout.Width(40));
 
         if (GUILayout.Button("+", buttonStyle, GUILayout.Width(40), GUILayout.Height(30)))
         {
             _extraDice++;
         }
 
-        _extraDice = Mathf.Clamp(_extraDice, 0, 20);
+        _extraDice = Mathf.Clamp(_extraDice, minExtra, 20);
         GUILayout.Space(20);
         GUILayout.Label($"Damage: {DamageText(_selected.Trap, _extraDice)}", labelStyle);
         GUILayout.FlexibleSpace();
         GUILayout.EndHorizontal();
 
         DmSpellTool.DrawDcRow(labelStyle, buttonStyle, $"Save DC ({_selected.Save})", _selected.OwnDc);
+
+        // Combat log: everyone's log gets "<trap> goes off" (Pyrae, 2026-11-09).
+        GUILayout.BeginHorizontal();
+        _showInLog = GUILayout.Toggle(_showInLog, $"  Show in combat log  (\"{_selected.Title} goes off\")", buttonStyle, GUILayout.Height(30));
+        GUILayout.FlexibleSpace();
+        GUILayout.EndHorizontal();
+        GUILayout.Space(4);
 
         GUILayout.BeginHorizontal();
 
@@ -140,7 +155,8 @@ internal static class DmTraps
                 Damage = DamageText(trap, 0),
                 Save = d.HasSavingThrow ? d.SavingThrowAbility ?? "?" : "none",
                 Extra = conditions.Length > 0 ? conditions : "-",
-                OwnDc = d.HasSavingThrow ? d.FixedSavingThrowDifficultyClass : 0
+                OwnDc = d.HasSavingThrow ? d.FixedSavingThrowDifficultyClass : 0,
+                BaseDice = forms.FirstOrDefault(f => f.FormType == EffectForm.EffectFormType.Damage && f.DamageForm != null)?.DamageForm.DiceNumber ?? 0
             };
 
             var lines = new List<string>
@@ -178,7 +194,7 @@ internal static class DmTraps
         }
     }
 
-    // "3d6 fire" (extra dice go on the first damage, as in the game).
+    // "3d6 fire" (extra dice - or fewer, below 0 - go on the first damage, as in the game).
     private static string DamageText(EnvironmentEffectDefinition trap, int extraDice)
     {
         var parts = new List<string>();
@@ -214,16 +230,17 @@ internal static class DmTraps
             _selected.OwnDc > 0 && DmSpellTool.UseOwnDc ? -1 : DmSpellTool.CurrentDc(),
             _extraDice,
             targets.Select(c => c.RulesetCharacter.Guid.ToString(CultureInfo.InvariantCulture)).ToArray(),
-            new[] { cell.x, cell.y, cell.z });
+            new[] { cell.x, cell.y, cell.z },
+            _showInLog);
     }
 
     // --- Every PC: runs at the scheduled tick -----------------------------------------------------
 
-    internal static IEnumerator FireAsync(string sender, string trapName, int dc, int extraDice, string[] targetIds, int[] spot)
+    internal static IEnumerator FireAsync(string sender, string trapName, int dc, int extraDice, string[] targetIds, int[] spot, bool showInLog)
     {
         try
         {
-            Fire(sender, trapName, dc, extraDice, targetIds, spot);
+            Fire(sender, trapName, dc, extraDice, targetIds, spot, showInLog);
         }
         catch (Exception ex)
         {
@@ -238,7 +255,7 @@ internal static class DmTraps
         yield break;
     }
 
-    private static void Fire(string sender, string trapName, int dc, int extraDice, string[] targetIds, int[] spot)
+    private static void Fire(string sender, string trapName, int dc, int extraDice, string[] targetIds, int[] spot, bool showInLog)
     {
         var trap = DatabaseRepository.GetDatabase<EnvironmentEffectDefinition>().GetElement(trapName, true);
 
@@ -261,6 +278,12 @@ internal static class DmTraps
 
         PlayVisual(trap, cell);
 
+        // Every PC writes it to its own combat log, so every player sees it (before the damage lines).
+        if (showInLog)
+        {
+            DmSpellTool.ConsoleLine($"{title} goes off.");
+        }
+
         if (targets.Count > 0)
         {
             if (ServiceRepository.GetService<IGameLocationEnvironmentService>() is not GameLocationEnvironmentManager environment)
@@ -282,7 +305,7 @@ internal static class DmTraps
                 .Invoke(environment, new object[] { effect });
         }
 
-        var report = $"DM trap {title} (DC {(dc > 0 ? dc.ToString(CultureInfo.InvariantCulture) : "trap's own")}, +{extraDice} dice) at " +
+        var report = $"DM trap {title} (DC {(dc > 0 ? dc.ToString(CultureInfo.InvariantCulture) : "trap's own")}, {(extraDice >= 0 ? "+" : string.Empty)}{extraDice} dice) at " +
                      $"{cell.x},{cell.y},{cell.z} by {sender}: " +
                      (targets.Count > 0 ? string.Join(", ", targets.Select(t => t.Name)) : "nobody (effect only)");
         Main.Log(report);

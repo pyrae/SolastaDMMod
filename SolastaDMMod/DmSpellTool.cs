@@ -23,6 +23,9 @@ namespace SolastaDMMod;
 // or roll d20 + a bonus against each target's AC.
 //
 // Targets: single-target spells - click characters on the map or tick them in the list.
+// Spells with several darts or rays (Magic Missile, Scorching Ray, Eldritch Blast - v0.20.2, Pyrae
+// 2026-11-09) work the game's way: each click is one dart, the same creature can take several,
+// Shift+click takes one off; it goes off by itself once every dart is placed (right-click: early).
 // Spheres / cubes / cylinders - one click for the centre. Cones / lines - click where it starts,
 // then click the direction. The game's own area outline follows the mouse.
 //
@@ -33,7 +36,8 @@ namespace SolastaDMMod;
 //   * "Cast as" a creature on the map (DmCastAs.cs): that creature casts the spell for real, through
 //     the game's own casting - its animation, the spell's full visuals, clouds, concentration.
 //     Spells that leave an object on the map (clouds, darkness...) can only be cast this way.
-//   * Traps (DmTraps.cs): the Dungeon Maker's own trap effects, fired at a spot the DM clicks.
+//   * Traps (DmTraps.cs, its own tab since v0.20.2): the Dungeon Maker's own trap effects, fired at
+//     a spot the DM clicks.
 // Both use the targeting below (picking the caster, the trap's spot and who it hits).
 internal static class DmSpellTool
 {
@@ -44,7 +48,7 @@ internal static class DmSpellTool
     private sealed class Entry
     {
         internal SpellDefinition Spell;
-        internal string Title, School, Save, Target, LevelText;
+        internal string Title, School, Save, Target, LevelText, Caster;
         internal HashSet<string> Classes = new();
         internal bool Child;            // shown indented under its main entry
         internal bool Variant;          // same-name copy (not a sub-spell): hidden unless "Show variants"
@@ -54,8 +58,10 @@ internal static class DmSpellTool
     private static List<Entry> _all;
     private static List<Entry> _filtered = new();
     private static readonly Dictionary<string, List<string>> FilterOptions = new();
-    private static readonly string[] FilterNames = { "Class", "Level", "School", "Save", "Target" };
-    private static readonly string[] FilterValues = { "All", "All", "All", "All", "All" };
+    private static readonly string[] FilterNames = { "Class", "Level", "School", "Save", "Target", "Caster" };
+    private static readonly string[] FilterValues = { "All", "All", "All", "All", "All", "All" };
+    private const string WorksWithoutCaster = "Works without a caster";
+    private const string NeedsCasterText = "Needs a caster";
     private static int _openFilter = -1;
     private static bool _showVariants;           // same-name copies (UB / invocation / item versions) - off by default
     private static Rect _filterButtonRect;
@@ -88,12 +94,12 @@ internal static class DmSpellTool
     private enum Mode { None, Characters, Point, TwoPoint, PickCaster, TrapSpot, TrapTargets }
 
     private static Mode _mode;
-    private static int _source;                      // 0 = spells, 1 = traps (DmTraps)
     private static GameLocationCharacter _caster;    // "Cast as": this creature casts for real; null = unseen DM
     private static bool _withCaster;                 // this targeting started with a caster chosen
     private static int3 _trapCell;                   // where the trap's animation plays
     private static bool _clickReady;                 // the click that started targeting must be released first
-    private static readonly List<GameLocationCharacter> MapTargets = new();
+    private static readonly List<GameLocationCharacter> MapTargets = new();   // darts: a creature once per dart
+    private static int _darts;                       // > 0: dart spell, this many darts to place
     private static bool _haveFirstPoint;
     private static int3 _firstCell;
     private static GeometricShape _shape;
@@ -142,43 +148,24 @@ internal static class DmSpellTool
         var e = Event.current;
         _smallButtonStyle ??= new GUIStyle(GUI.skin.button) { fontSize = 14, padding = new RectOffset(6, 6, 3, 3) };
 
-        // Spells or traps; and who casts ("Cast as").
+        // Who casts ("Cast as"). Traps have their own tab since v0.20.2 (DmTraps).
         GUILayout.BeginHorizontal();
-        var source = GUILayout.Toolbar(_source, new[] { "Spells", "Traps" }, buttonStyle, GUILayout.Width(220), GUILayout.Height(30));
+        var caster = Caster;
+        GUILayout.Label(caster == null ? "Cast as:  nobody (unseen DM)" : $"Cast as:  {caster.Name}", labelStyle);
+        GUILayout.Space(8);
 
-        if (source != _source)
+        if (GUILayout.Button(caster == null ? "Pick a creature..." : "Change...", _smallButtonStyle, GUILayout.Height(30)) && _openFilter < 0)
         {
-            _source = source;
-            _openFilter = -1;
+            StartPickingCaster();
         }
 
-        var caster = Caster;
-
-        if (_source == 0)
+        if (caster != null && GUILayout.Button("Nobody", _smallButtonStyle, GUILayout.Height(30)) && _openFilter < 0)
         {
-            GUILayout.Space(24);
-            GUILayout.Label(caster == null ? "Cast as:  nobody (unseen DM)" : $"Cast as:  {caster.Name}", labelStyle);
-            GUILayout.Space(8);
-
-            if (GUILayout.Button(caster == null ? "Pick a creature..." : "Change...", _smallButtonStyle, GUILayout.Height(30)) && _openFilter < 0)
-            {
-                StartPickingCaster();
-            }
-
-            if (caster != null && GUILayout.Button("Nobody", _smallButtonStyle, GUILayout.Height(30)) && _openFilter < 0)
-            {
-                _caster = null;
-            }
+            _caster = null;
         }
 
         GUILayout.FlexibleSpace();
         GUILayout.EndHorizontal();
-
-        if (_source == 1)
-        {
-            DmTraps.DrawPanel(labelStyle, buttonStyle);
-            return;
-        }
 
         // Search + filters
         GUILayout.BeginHorizontal();
@@ -188,7 +175,14 @@ internal static class DmSpellTool
 
         for (var i = 0; i < FilterNames.Length; i++)
         {
-            var text = $"{FilterNames[i]}: {FilterValues[i]} ▼";
+            // The caster filter's choices are long: shorter on its button.
+            var value = FilterValues[i] switch
+            {
+                WorksWithoutCaster => "not needed",
+                NeedsCasterText => "needed",
+                _ => FilterValues[i]
+            };
+            var text = $"{FilterNames[i]}: {value} ▼";
 
             if (GUILayout.Button(text, _smallButtonStyle, GUILayout.Height(30)))
             {
@@ -545,6 +539,8 @@ internal static class DmSpellTool
                 School = (spell.SchoolOfMagic ?? string.Empty).Replace("School", string.Empty),
                 Save = effect.HasSavingThrow ? (effect.SavingThrowAbility ?? "?") : "None",
                 Target = effect.IsAoE ? "Area" : "Single",
+                // Spells that leave an object on the map (clouds, darkness, walls...) need a caster.
+                Caster = effect.HasEffectProxy ? NeedsCasterText : WorksWithoutCaster,
                 Classes = classesBySpell.TryGetValue(spell, out var classes) ? classes : new HashSet<string>()
             });
         }
@@ -557,6 +553,7 @@ internal static class DmSpellTool
         FilterOptions["School"] = new[] { "All" }.Concat(_all.Select(x => x.School).Where(x => x.Length > 0).Distinct().OrderBy(x => x)).ToList();
         FilterOptions["Save"] = new[] { "All" }.Concat(_all.Select(x => x.Save).Distinct().OrderBy(x => x)).ToList();
         FilterOptions["Target"] = new List<string> { "All", "Area", "Single" };
+        FilterOptions["Caster"] = new List<string> { "All", WorksWithoutCaster, NeedsCasterText };
 
     }
 
@@ -660,7 +657,8 @@ internal static class DmSpellTool
                 && (FilterValues[1] == "All" || x.LevelText == FilterValues[1])
                 && (FilterValues[2] == "All" || x.School == FilterValues[2])
                 && (FilterValues[3] == "All" || x.Save == FilterValues[3])
-                && (FilterValues[4] == "All" || x.Target == FilterValues[4]))
+                && (FilterValues[4] == "All" || x.Target == FilterValues[4])
+                && (FilterValues[5] == "All" || x.Caster == FilterValues[5]))
             .ToList();
 
         if (_selected != null && !_filtered.Contains(_selected))
@@ -729,6 +727,7 @@ internal static class DmSpellTool
         _withCaster = caster != null;
         _clickReady = false;
         _haveFirstPoint = false;
+        _darts = mode == Mode.Characters ? DartsFor(effect, _castLevel) : 0;
         MapTargets.Clear();
         DmSpawnMenu.CloseForMap();
 
@@ -743,6 +742,9 @@ internal static class DmSpellTool
         var by = caster != null ? $" (cast by {caster.Name})" : string.Empty;
         DmOverlay.Show(mode switch
         {
+            Mode.Characters when _darts > 0 =>
+                $"{spellName}{by}: {_darts} darts - click a creature for each (the same one again for another, Shift+click takes one off). " +
+                "It goes off once all are placed; right-click goes off early (Esc cancels).",
             Mode.Characters => $"{spellName}{by}: click characters to add/remove them, then right-click to cast (Esc cancels).",
             Mode.Point when effect != null && effect.TargetType == RuleDefinitions.TargetType.Position =>
                 $"{spellName}{by}: click the square where it appears (right-click or Esc cancels).",
@@ -787,6 +789,7 @@ internal static class DmSpellTool
         var pickingCaster = _mode == Mode.PickCaster;
         _mode = Mode.None;
         _withCaster = false;
+        _darts = 0;
         MapTargets.Clear();
         _shape?.Hide();
 
@@ -874,6 +877,12 @@ internal static class DmSpellTool
                 return true;
             }
 
+            if (_mode == Mode.Characters && _darts > 0)
+            {
+                PickDart(character);
+                return true;
+            }
+
             if (!MapTargets.Remove(character))
             {
                 MapTargets.Add(character);
@@ -933,6 +942,90 @@ internal static class DmSpellTool
         return true;
     }
 
+    // --- Darts (Magic Missile, Scorching Ray, Eldritch Blast...) ----------------------------------
+
+    // Spells whose targets may repeat (the game's "Individuals": one click per dart / ray).
+    internal static bool AllowsRepeats(EffectDescription effect) =>
+        effect != null && !effect.IsAoE && effect.TargetType == RuleDefinitions.TargetType.Individuals;
+
+    // How many darts the spell has at this level, as the game counts them (RulesetEffectSpell.
+    // ComputeTargetParameter): its own number, plus one per slot level above (Magic Missile), or by
+    // caster level for cantrips (Eldritch Blast). 0 = not a dart spell (one target, or targets once each).
+    private static int DartsFor(EffectDescription effect, int castLevel)
+    {
+        if (!AllowsRepeats(effect) || _selected == null)
+        {
+            return 0;
+        }
+
+        var spellLevel = _selected.Spell.SpellLevel;
+        var count = effect.TargetParameter;
+
+        if (effect.EffectAdvancement != null)
+        {
+            if (effect.HasAdditionalSlotAdvancement && spellLevel > 0)
+            {
+                count += effect.EffectAdvancement.ComputeAdditionalTargetsBySlotDelta(castLevel - spellLevel);
+            }
+            else if (effect.HasCasterLevelAdvancement && spellLevel == 0)
+            {
+                count += effect.EffectAdvancement.ComputeAdditionalTargetsByCasterLevel(castLevel);
+            }
+        }
+
+        return count > 1 ? count : 0;
+    }
+
+    // A click on a creature while placing darts: one more dart on it (Shift: one fewer).
+    private static void PickDart(GameLocationCharacter character)
+    {
+        var name = _selected?.Title ?? "?";
+        // The level may have been changed meanwhile (the menu stays open on a second monitor).
+        _darts = Mathf.Max(1, DartsFor(_selected?.Spell?.EffectDescription, _castLevel));
+
+        if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+        {
+            if (!MapTargets.Remove(character))
+            {
+                DmOverlay.Show($"{character.Name} has no dart to take off.");
+                return;
+            }
+        }
+        else
+        {
+            MapTargets.Add(character);
+        }
+
+        if (MapTargets.Count >= _darts)
+        {
+            CastOnPicked();
+            return;
+        }
+
+        DmOverlay.Show($"{name}: {MapTargets.Count} of {_darts} darts placed" +
+                       (MapTargets.Count > 0 ? $" ({string.Join(", ", Counted(MapTargets))})" : string.Empty) +
+                       " - right-click goes off now, Esc cancels.");
+    }
+
+    // "Goblin x2, Orc" for a list that may name a creature more than once.
+    private static IEnumerable<string> Counted(List<GameLocationCharacter> list) =>
+        list.GroupBy(c => c).Select(g => g.Count() > 1 ? $"{g.Key.Name} x{g.Count().ToString(CultureInfo.InvariantCulture)}" : g.Key.Name);
+
+    // Cast on the picked characters (single-target spells and darts).
+    private static void CastOnPicked()
+    {
+        if (_withCaster)
+        {
+            SendCastAs(MapTargets.ToList(), MapTargets[0].LocationPosition);
+        }
+        else
+        {
+            SendCast(MapTargets.ToList(), CellCenter(MapTargets[0]), Vector3.forward);
+        }
+
+        CancelTargeting(null);
+    }
+
     // Right click while targeting: cast on the picked characters, or cancel.
     internal static bool HandleRightClick()
     {
@@ -948,16 +1041,7 @@ internal static class DmSpellTool
         }
         else if (_mode == Mode.Characters && MapTargets.Count > 0)
         {
-            if (_withCaster)
-            {
-                SendCastAs(MapTargets.ToList(), MapTargets[0].LocationPosition);
-            }
-            else
-            {
-                SendCast(MapTargets.ToList(), CellCenter(MapTargets[0]), Vector3.forward);
-            }
-
-            CancelTargeting(null);
+            CastOnPicked();
         }
         else
         {
@@ -1148,7 +1232,15 @@ internal static class DmSpellTool
             }
         }
 
-        if (_mode is Mode.Characters or Mode.TrapTargets)
+        if (_mode == Mode.Characters && _darts > 0)
+        {
+            // Darts: one mark per creature with its number of darts.
+            foreach (var group in MapTargets.GroupBy(c => c))
+            {
+                Mark(group.Key.LocationPosition, 2.2f, "x" + group.Count().ToString(CultureInfo.InvariantCulture), 50f);
+            }
+        }
+        else if (_mode is Mode.Characters or Mode.TrapTargets)
         {
             for (var i = 0; i < MapTargets.Count; i++)
             {
@@ -1269,15 +1361,26 @@ internal static class DmSpellTool
             return;
         }
 
-        var ids = new HashSet<ulong>(targetIds.Select(id => ulong.Parse(id, CultureInfo.InvariantCulture)));
+        // Targets in the order sent (the same on every PC). A dart spell lists a creature once per dart.
         var service = ServiceRepository.GetService<IGameLocationCharacterService>();
-        var targets = service.PartyCharacters.Concat(service.GuestCharacters).Concat(service.AllValidEntities)
-            .Where(c => c?.RulesetCharacter != null && ids.Contains(c.RulesetCharacter.Guid))
+        var everyone = service.PartyCharacters.Concat(service.GuestCharacters).Concat(service.AllValidEntities)
+            .Where(c => c?.RulesetCharacter != null)
             .Distinct()
-            .OrderBy(c => c.RulesetCharacter.Guid)   // same order on every PC
             .ToList();
-
         var effect = spell.EffectDescription;
+        var targets = new List<GameLocationCharacter>();
+
+        foreach (var id in targetIds)
+        {
+            var guid = ulong.Parse(id, CultureInfo.InvariantCulture);
+            var target = everyone.FirstOrDefault(c => c.RulesetCharacter.Guid == guid);
+
+            if (target != null && (AllowsRepeats(effect) || !targets.Contains(target)))
+            {
+                targets.Add(target);
+            }
+        }
+
         var advancement = effect.EffectAdvancement;
         var addDice = advancement == null ? 0
             : spell.SpellLevel == 0 ? advancement.ComputeAdditionalDiceByCasterLevel(castLevel)
@@ -1315,7 +1418,7 @@ internal static class DmSpellTool
 
         if (!rollAttack)
         {
-            report.Append($" {string.Join(", ", targets.Select(t => t.Name))}");
+            report.Append($" {string.Join(", ", Counted(targets))}");
         }
 
         // Raise-the-dead spells: say why one won't work (alive, or dead too long - e.g. Revivify is 1 minute).
@@ -1377,9 +1480,10 @@ internal static class DmSpellTool
         {
             var verb = hurts ? "was hit by" : "was affected by";
 
-            foreach (var target in hits)
+            // Darts: one line per creature ("Goblin was hit by Magic Missile x3.").
+            foreach (var group in hits.GroupBy(t => t))
             {
-                ConsoleLine($"{target.Name} {verb} {title}.");
+                ConsoleLine($"{group.Key.Name} {verb} {title}{(group.Count() > 1 ? " x" + group.Count().ToString(CultureInfo.InvariantCulture) : string.Empty)}.");
             }
         }
 
@@ -1390,7 +1494,7 @@ internal static class DmSpellTool
     }
 
     // A line in the game's own combat log (every PC writes it, so everyone sees it).
-    private static void ConsoleLine(string text)
+    internal static void ConsoleLine(string text)
     {
         try
         {
@@ -1544,7 +1648,6 @@ internal static class DmSpellTool
             }
         }
 
-        LogVisualReport(wrapper, effect, environment, targets.Count);
     }
 
     // Spells whose area stays on the map for a while (clouds, darkness, walls of fire...).
@@ -1566,66 +1669,6 @@ internal static class DmSpellTool
         location.Position2 = cell;
         location.SourceOriginalPosition = cell;
         return true;
-    }
-
-    // Research (v0.19.4, Pyrae 2026-11-08: Stinking Cloud's cloud and Destructive Wave's animation don't
-    // show): one mod-log line per DM spell saying which animations the spell has and whether the
-    // game took it as a lasting area (the lasting cloud is drawn cell by cell from that).
-    private static void LogVisualReport(EnvironmentEffectDefinition wrapper, RulesetEffectEnvironment effect, GameLocationEnvironmentManager environment, int targetCount)
-    {
-        try
-        {
-            var d = wrapper.EffectDescription;
-            var p = d.EffectParticleParameters;
-            var has = new List<string>();
-
-            void Check(string label, Func<GameObject> get)
-            {
-                try
-                {
-                    if (get() != null)
-                    {
-                        has.Add(label);
-                    }
-                }
-                catch
-                {
-                    has.Add(label + "(error)");
-                }
-            }
-
-            if (p != null)
-            {
-                Check("caster", () => p.CasterParticle);
-                Check("casterSelf", () => p.CasterSelfParticle);
-                Check("effect", () => p.EffectParticle);
-                Check("zone", () => p.ZoneParticle);
-                Check("impact", () => p.ImpactParticle);
-                Check("target", () => p.TargetParticle);
-                Check("cellStart", () => p.ActiveEffectCellStartParticle);
-                Check("cell", () => p.ActiveEffectCellParticle);
-                Check("surfaceStart", () => p.ActiveEffectSurfaceStartParticle);
-            }
-
-            var global = Traverse.Create(environment).Field("globalActiveEffects").GetValue() as System.Collections.IEnumerable;
-            var registered = global != null && global.Cast<object>().Contains(effect);
-            var trackers = Traverse.Create(environment).Field("topologyTrackersByEffect").GetValue() as System.Collections.IDictionary;
-            var covered = -1;
-
-            if (trackers != null && trackers.Contains(effect))
-            {
-                covered = (Traverse.Create(trackers[effect]).Field("currentCoveredCells").GetValue() as HashSet<int3>)?.Count ?? -1;
-            }
-
-            Main.Log($"DM spell visuals report: {wrapper.name} shape={d.ShapeType} target={d.TargetType} range={d.RangeType} " +
-                     $"duration={d.DurationType}/{d.DurationParameter} recurrent={d.RecurrentEffect} topology={d.HasFormOfType(EffectForm.EffectFormType.Topology)} " +
-                     $"targets={targetCount} ongoing={effect.IsOnGoing()} entity={effect.EntityImplementation?.GetType().Name ?? "none"} " +
-                     $"registeredLasting={registered} trackedCells={covered} hasActiveParticles={p?.HasActiveEffectParticles} particles=[{string.Join(",", has)}]");
-        }
-        catch (Exception ex)
-        {
-            Main.Log("DM spell visuals report failed: " + ex.Message);
-        }
     }
 
     // --- Remembered attack bonus ----------------------------------------------------------------

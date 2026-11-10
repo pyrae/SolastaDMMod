@@ -66,13 +66,6 @@ internal sealed class DmOverlay : MonoBehaviour
             return;
         }
 
-        // Ctrl + Shift + X: export the monster / spell / item / trap lists (any game, single player
-        // too). Was E for one build - E turns the camera (Pyrae, 2026-11-09).
-        if (Input.GetKeyDown(KeyCode.X))
-        {
-            DmExport.Export();
-        }
-
         // Ctrl + Shift + L: diagnostic screen report into the mod log (any PC)
         if (Input.GetKeyDown(KeyCode.L))
         {

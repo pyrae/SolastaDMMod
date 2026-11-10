@@ -55,9 +55,13 @@ internal static class DmSpawnMenu
     private static GUIStyle _filterStyle;
     private static readonly List<string> ListOptions = new() { "All", "Monsters", "NPCs", "Story & summons" };
     private static readonly List<string> FactionOptions = new() { "All", "Hostile monsters", "Neutral monsters", "Party", "Other (story factions)" };
-    private static int _tab;                     // 0 Spawn monsters, 1 Party, 2 Cast spell, 3 Teleport, 4 Control, 5 Items, 6 Settings
-    internal const int ControlTab = 4;
-    internal const int ItemsTab = 5;
+    private static int _tab;                     // 0 Spawn monsters, 1 Party, 2 Cast spell, 3 Traps, 4 Teleport, 5 Control, 6 Items, 7 Settings
+    internal const int CastTab = 2;
+    internal const int TrapsTab = 3;
+    internal const int TeleportTab = 4;
+    internal const int ControlTab = 5;
+    internal const int ItemsTab = 6;
+    internal const int SettingsTab = 7;
     private static Vector2 _listScroll;
     private static Vector2 _dropdownScroll;
     private static Entry _selected;
@@ -75,7 +79,7 @@ internal static class DmSpawnMenu
     private static InputActionMap _disabledMap;
 
     private static Rect _window;
-    private static readonly Vector2 MinSize = new(1080f, 520f);
+    private static readonly Vector2 MinSize = new(1200f, 520f);
     private static Vector2 _size = new(1240f, 760f);   // DM can drag the corner grip to change it
     private static bool _resizing;
     private static bool _dragging;                       // moving the window by its title strip
@@ -797,9 +801,10 @@ internal static class DmSpawnMenu
 
         GUILayout.BeginArea(new Rect(_window.x + 12, _window.y + TitleHeight + 8, _window.width - 24, _window.height - TitleHeight - 18));
 
-        // Tabs: Spawn monsters | Party | Cast spell | Teleport | Control | Items | Settings
-        var newTab = GUILayout.Toolbar(_tab, new[] { "Spawn monsters", "Party", "Cast spell", "Teleport", "Control", "Items", "Settings" }, _bigButtonStyle,
-            GUILayout.Width(1056), GUILayout.Height(36));
+        // Tabs: Spawn monsters | Party | Cast spell | Traps | Teleport | Control | Items | Settings
+        // (Traps got its own tab in v0.20.2 - Pyrae, 2026-11-09.)
+        var newTab = GUILayout.Toolbar(_tab, new[] { "Spawn monsters", "Party", "Cast spell", "Traps", "Teleport", "Control", "Items", "Settings" }, _bigButtonStyle,
+            GUILayout.Width(1176), GUILayout.Height(36));
 
         if (newTab != _tab)
         {
@@ -824,11 +829,11 @@ internal static class DmSpawnMenu
             GUILayout.Space(8);
         }
 
-        if (_tab is 3 or 4 or 6)
+        if (_tab is TeleportTab or ControlTab or SettingsTab)
         {
             _openDropdown = 0;
 
-            if (_tab == 3)
+            if (_tab == TeleportTab)
             {
                 DmTeleport.DrawPanel(_labelStyle, _bigButtonStyle);
             }
@@ -857,13 +862,17 @@ internal static class DmSpawnMenu
             return;
         }
 
-        if (_tab is 2 or ItemsTab)
+        if (_tab is CastTab or TrapsTab or ItemsTab)
         {
             _openDropdown = 0;
 
-            if (_tab == 2)
+            if (_tab == CastTab)
             {
                 DmSpellTool.DrawPanel(_labelStyle, _bigButtonStyle);
+            }
+            else if (_tab == TrapsTab)
+            {
+                DmTraps.DrawPanel(_labelStyle, _bigButtonStyle);
             }
             else
             {

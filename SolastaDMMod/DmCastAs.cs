@@ -111,7 +111,8 @@ internal static class DmCastAs
         {
             var target = Find(id);
 
-            if (target != null && !targets.Contains(target))
+            // Dart spells (Magic Missile...): a creature once per dart, as the game's own target cursor does.
+            if (target != null && (DmSpellTool.AllowsRepeats(effect) || !targets.Contains(target)))
             {
                 targets.Add(target);
             }
