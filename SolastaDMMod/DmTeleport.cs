@@ -213,7 +213,7 @@ internal static class DmTeleport
         }
 
         Main.Log($"Teleport: sending the party to '{mapTitle}', entrance {entrance}");
-        DmSpawnMenu.Close();
+        DmSpawnMenu.CloseForMap();
         ServiceRepository.GetService<ICommandService>().QuitLocation(definition, entrance, mapTitle, locationService.UserCampaignName);
     }
 
@@ -235,7 +235,7 @@ internal static class DmTeleport
         Picked.Clear();
         _mode = Mode.PickCharacters;
         _clickReady = false;
-        DmSpawnMenu.Close();
+        DmSpawnMenu.CloseForMap();
         DmOverlay.Show("Teleport: click characters to add/remove them, right-click when done (Esc cancels).");
     }
 
@@ -250,7 +250,7 @@ internal static class DmTeleport
 
         _mode = Mode.PickDestination;
         _clickReady = false;
-        DmSpawnMenu.Close();
+        DmSpawnMenu.CloseForMap();
         DmOverlay.Show($"Teleport {Picked.Count} character(s): click where they go (right-click or Esc cancels).");
     }
 

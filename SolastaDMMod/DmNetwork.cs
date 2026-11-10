@@ -43,7 +43,9 @@ internal sealed class DmNetwork : IOnEventCallback
         SkipTurn = 18,
         InitiativeMove = 19,
         SetHidden = 20,
-        ResetFog = 21
+        ResetFog = 21,
+        CastTrap = 22,
+        CastAs = 23
     }
 
     private static readonly DmNetwork Instance = new();
@@ -165,6 +167,9 @@ internal sealed class DmNetwork : IOnEventCallback
                 DmCommand.InitiativeMove => DmTurns.MoveAsync(sender, (string)data[3], (int)data[4]),
                 DmCommand.SetHidden => DmHide.SetHiddenAsync(sender, (string)data[3], (bool)data[4]),
                 DmCommand.ResetFog => DmFogReset.ResetAsync(sender),
+                DmCommand.CastTrap => DmTraps.FireAsync(sender, (string)data[3], (int)data[4], (int)data[5], (string[])data[6], (int[])data[7]),
+                DmCommand.CastAs => DmCastAs.CastAsync(sender, (string)data[3], (string)data[4], (int)data[5], (int)data[6], (int)data[7],
+                    (string[])data[8], (int[])data[9]),
                 _ => null
             };
 

@@ -89,7 +89,7 @@ internal static class DmClientLockClicksPatch
 
     private static bool Prefix() =>
         (!DmClientLock.Active || DmClientLock.ClicksAllowed())
-        && !DmSpawnMenu.IsMouseOverMenu() && !DmToolbar.IsMouseOver();
+        && !DmSpawnMenu.IsMouseOverMenu() && !DmToolbar.IsMouseOver() && !DmMonitor.MouseOnMonitor;
 }
 
 // Esc menu: everything except Settings, Quit and Resume (closing the menu) does nothing while paused.

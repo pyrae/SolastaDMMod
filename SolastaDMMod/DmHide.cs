@@ -52,7 +52,7 @@ internal static class DmHide
 
         _picking = true;
         _clickReady = false;
-        DmSpawnMenu.Close();
+        DmSpawnMenu.CloseForMap();
         DmOverlay.Show("Hide / unhide: click monsters (each click switches it). Right-click or Esc when done.");
     }
 

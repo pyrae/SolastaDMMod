@@ -863,7 +863,7 @@ internal static class DmItems
 
         _mode = mode;
         _clickReady = false;
-        DmSpawnMenu.Close();
+        DmSpawnMenu.CloseForMap();
         DmOverlay.Show("Click a spot on the ground to drop the item (right-click or Esc cancels).");
     }
 

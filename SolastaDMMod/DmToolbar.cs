@@ -11,11 +11,11 @@ namespace SolastaDMMod;
 internal static class DmToolbar
 {
     private const float TitleHeight = 20f;
-    private const string PrefKey = "SolastaDMMod.Toolbar.";
+    private static string PrefKey => "SolastaDMMod.Toolbar." + DmMonitor.PrefSuffix;   // main screen / second monitor
     private static readonly Vector2 MinSize = new(400f, 70f);
 
     private static Rect _rect = new(-1f, -1f, 520f, 90f);   // x < 0 = not placed yet
-    private static bool _loaded;
+    private static string _loadedFor;
     private static bool _dragging, _resizing;
     private static Vector2 _dragOffset;
     private static GUIStyle _titleStyle, _buttonStyle, _gripStyle;
@@ -36,8 +36,7 @@ internal static class DmToolbar
             return false;
         }
 
-        var mouse = Input.mousePosition;
-        var point = new Vector2(mouse.x, Screen.height - mouse.y);
+        var point = DmMonitor.UiMouse;
         return _rect.Contains(point) || (DmTurns.InBattle && CombatRow.Contains(point));
     }
 
@@ -60,7 +59,7 @@ internal static class DmToolbar
             return;
         }
 
-        var mouse = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+        var mouse = DmMonitor.UiMouse;
 
         if (_dragging)
         {
@@ -68,7 +67,10 @@ internal static class DmToolbar
         }
         else
         {
-            _rect.size = new Vector2(Mathf.Max(MinSize.x, mouse.x - _rect.x + 6), Mathf.Max(MinSize.y, mouse.y - _rect.y + 6));
+            // Stops at the screen edge (the window never slides the other way; Pyrae, 2026-11-08).
+            _rect.size = new Vector2(
+                Mathf.Clamp(mouse.x - _rect.x + 6, MinSize.x, Mathf.Max(MinSize.x, DmMonitor.UiWidth - _rect.x)),
+                Mathf.Clamp(mouse.y - _rect.y + 6, MinSize.y, Mathf.Max(MinSize.y, DmMonitor.UiHeight - _rect.y)));
         }
 
         KeepOnScreen();
@@ -101,19 +103,23 @@ internal static class DmToolbar
             e.Use();
         }
 
-        // Four buttons side by side; text size follows the button height.
+        // Four buttons side by side (three on the second monitor, where the DM menu is always
+        // open); text size follows the button height.
         var area = new Rect(_rect.x + 6, _rect.y + TitleHeight + 2, _rect.width - 12, _rect.height - TitleHeight - 8);
-        var third = (area.width - 18) / 4f;
+        var count = DmMonitor.UiOnMonitor ? 3 : 4;
+        var third = (area.width - 6f * (count - 1)) / count;
+        var first = 4 - count;   // slot 0 = DM menu, skipped on the second monitor
+        Rect Slot(int i) => new(area.x + (i - first) * (third + 6), area.y, third, area.height);
         _buttonStyle.fontSize = Mathf.Clamp((int)(area.height * 0.35f), 14, 40);
 
-        if (GUI.Button(new Rect(area.x, area.y, third, area.height), "DM menu", _buttonStyle))
+        if (count == 4 && GUI.Button(Slot(0), "DM menu", _buttonStyle))
         {
             DmSpawnMenu.Toggle();
         }
 
         var controlText = DmControl.IsPicking ? $"Done ({DmControl.PickedCount})" : "Control";
 
-        if (GUI.Button(new Rect(area.x + third + 6, area.y, third, area.height), controlText, _buttonStyle))
+        if (GUI.Button(Slot(1), controlText, _buttonStyle))
         {
             if (DmControl.IsPicking)
             {
@@ -125,7 +131,7 @@ internal static class DmToolbar
             }
         }
 
-        if (GUI.Button(new Rect(area.x + 2 * (third + 6), area.y, third, area.height), DmFog.On ? "Fog\nsee-through" : "Fog\nnormal", _buttonStyle))
+        if (GUI.Button(Slot(2), DmFog.On ? "DM Fog" : "Fog\nnormal", _buttonStyle))
         {
             DmFog.Toggle();
         }
@@ -135,7 +141,7 @@ internal static class DmToolbar
             : DmSurprise.Pending ? "Resume\n= game decides"
             : "Resume";
 
-        if (GUI.Button(new Rect(area.x + 3 * (third + 6), area.y, third, area.height), pauseText, _buttonStyle))
+        if (GUI.Button(Slot(3), pauseText, _buttonStyle))
         {
             DmPause.RequestToggle();
         }
@@ -193,30 +199,30 @@ internal static class DmToolbar
     {
         if (_rect.x < 0)
         {
-            // First time: top-right, under the game's own top bar.
-            _rect.position = new Vector2(Screen.width - _rect.width - 20f, 80f);
+            // First time: main screen top-right, under the game's own top bar; second monitor
+            // top-left (the DM menu goes under it, the combat log on the right).
+            _rect = DmMonitor.UiOnMonitor
+                ? new Rect(20f, 20f, 700f, 100f)
+                : new Rect(DmMonitor.UiWidth - _rect.width - 20f, 80f, _rect.width, _rect.height);
         }
 
-        _rect.width = Mathf.Clamp(_rect.width, MinSize.x, Screen.width);
-        _rect.height = Mathf.Clamp(_rect.height, MinSize.y, Screen.height);
-        _rect.x = Mathf.Clamp(_rect.x, 0f, Screen.width - _rect.width);
-        _rect.y = Mathf.Clamp(_rect.y, 0f, Screen.height - _rect.height);
+        _rect.width = Mathf.Clamp(_rect.width, MinSize.x, DmMonitor.UiWidth);
+        _rect.height = Mathf.Clamp(_rect.height, MinSize.y, DmMonitor.UiHeight);
+        _rect.x = Mathf.Clamp(_rect.x, 0f, DmMonitor.UiWidth - _rect.width);
+        _rect.y = Mathf.Clamp(_rect.y, 0f, DmMonitor.UiHeight - _rect.height);
     }
 
     private static void Load()
     {
-        if (_loaded)
+        if (_loadedFor == PrefKey)
         {
             return;
         }
 
-        _loaded = true;
-
-        if (PlayerPrefs.HasKey(PrefKey + "w"))
-        {
-            _rect = new Rect(PlayerPrefs.GetFloat(PrefKey + "x"), PlayerPrefs.GetFloat(PrefKey + "y"),
-                PlayerPrefs.GetFloat(PrefKey + "w"), PlayerPrefs.GetFloat(PrefKey + "h"));
-        }
+        _loadedFor = PrefKey;
+        _rect = PlayerPrefs.HasKey(PrefKey + "w")
+            ? new Rect(PlayerPrefs.GetFloat(PrefKey + "x"), PlayerPrefs.GetFloat(PrefKey + "y"), PlayerPrefs.GetFloat(PrefKey + "w"), PlayerPrefs.GetFloat(PrefKey + "h"))
+            : new Rect(-1f, -1f, 520f, 90f);
     }
 
     private static void Save()

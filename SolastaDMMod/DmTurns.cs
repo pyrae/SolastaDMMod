@@ -82,7 +82,7 @@ internal static class DmTurns
 
         _picking = true;
         _clickReady = false;
-        DmSpawnMenu.Close();
+        DmSpawnMenu.CloseForMap();
         DmOverlay.Show("Skip turn: click the character whose next turn is skipped (click a marked one to unmark). Right-click or Esc cancels.");
     }
 

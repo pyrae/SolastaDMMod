@@ -429,7 +429,7 @@ internal static class DmControl
         Picked.Clear();
         _mode = Mode.Pick;
         _clickReady = false;
-        DmSpawnMenu.Close();
+        DmSpawnMenu.CloseForMap();
         DmOverlay.Show("Control: click monsters to take (click again to unpick), then right-click or Done. Esc cancels.");
     }
 
@@ -437,7 +437,7 @@ internal static class DmControl
     {
         _mode = Mode.Move;
         _clickReady = false;
-        DmSpawnMenu.Close();
+        DmSpawnMenu.CloseForMap();
         DmOverlay.Show("Move: click where the ticked monsters go. Right-click or Esc stops moving.");
     }
 

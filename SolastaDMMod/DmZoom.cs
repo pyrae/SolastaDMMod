@@ -28,6 +28,12 @@ internal static class DmZoom
     // Wheel (CameraModeManual.OnPointerScroll; delta > 0 = in). Returns false when we used it.
     internal static bool Scroll(CameraModeManual mode, float delta)
     {
+        // Wheel over the DM's second monitor scrolls our lists there, not the game camera.
+        if (DmMonitor.MouseOnMonitor)
+        {
+            return false;
+        }
+
         if (!Active || mode is not CameraModeLocationManual || mode.FreeLookCamera == null || Mathf.Approximately(delta, 0f))
         {
             return true;

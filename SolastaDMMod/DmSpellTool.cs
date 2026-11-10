@@ -28,6 +28,13 @@ namespace SolastaDMMod;
 //
 // The cast is a synced DM command: the DM's PC works out the targets and sends their ids; every
 // PC then applies the effect on the same tick, with the same (synced) dice.
+//
+// v0.20.0 (Pyrae, 2026-11-09) adds two more ways to cast from this tab:
+//   * "Cast as" a creature on the map (DmCastAs.cs): that creature casts the spell for real, through
+//     the game's own casting - its animation, the spell's full visuals, clouds, concentration.
+//     Spells that leave an object on the map (clouds, darkness...) can only be cast this way.
+//   * Traps (DmTraps.cs): the Dungeon Maker's own trap effects, fired at a spot the DM clicks.
+// Both use the targeting below (picking the caster, the trap's spot and who it hits).
 internal static class DmSpellTool
 {
     internal const string WrapperPrefix = "DMSpell_";
@@ -78,9 +85,13 @@ internal static class DmSpellTool
 
     // --- Targeting on the map -------------------------------------------------------------------
 
-    private enum Mode { None, Characters, Point, TwoPoint }
+    private enum Mode { None, Characters, Point, TwoPoint, PickCaster, TrapSpot, TrapTargets }
 
     private static Mode _mode;
+    private static int _source;                      // 0 = spells, 1 = traps (DmTraps)
+    private static GameLocationCharacter _caster;    // "Cast as": this creature casts for real; null = unseen DM
+    private static bool _withCaster;                 // this targeting started with a caster chosen
+    private static int3 _trapCell;                   // where the trap's animation plays
     private static bool _clickReady;                 // the click that started targeting must be released first
     private static readonly List<GameLocationCharacter> MapTargets = new();
     private static bool _haveFirstPoint;
@@ -93,6 +104,32 @@ internal static class DmSpellTool
 
     internal static bool IsTargeting => _mode != Mode.None;
 
+    // The chosen caster, while it is still on the map and able to act. Knocked out or sidelined:
+    // not available for now, but remembered (it comes back when it is up again); gone from the map:
+    // forgotten (review, 2026-11-09 - it used to be forgotten as soon as it dropped).
+    private static GameLocationCharacter Caster
+    {
+        get
+        {
+            if (_caster == null)
+            {
+                return null;
+            }
+
+            var service = ServiceRepository.GetService<IGameLocationCharacterService>();
+            var ruleset = _caster.RulesetCharacter;
+
+            if (service == null || ruleset == null
+                || !(service.PartyCharacters.Contains(_caster) || service.GuestCharacters.Contains(_caster) || service.AllValidEntities.Contains(_caster)))
+            {
+                _caster = null;
+                return null;
+            }
+
+            return ruleset.IsDeadOrDyingOrUnconscious || DmSideline.IsSidelined(ruleset) ? null : _caster;
+        }
+    }
+
     // ============================================================================================
     // Panel (drawn inside the DM menu)
     // ============================================================================================
@@ -103,14 +140,51 @@ internal static class DmSpellTool
         LoadBonus();
 
         var e = Event.current;
+        _smallButtonStyle ??= new GUIStyle(GUI.skin.button) { fontSize = 14, padding = new RectOffset(6, 6, 3, 3) };
+
+        // Spells or traps; and who casts ("Cast as").
+        GUILayout.BeginHorizontal();
+        var source = GUILayout.Toolbar(_source, new[] { "Spells", "Traps" }, buttonStyle, GUILayout.Width(220), GUILayout.Height(30));
+
+        if (source != _source)
+        {
+            _source = source;
+            _openFilter = -1;
+        }
+
+        var caster = Caster;
+
+        if (_source == 0)
+        {
+            GUILayout.Space(24);
+            GUILayout.Label(caster == null ? "Cast as:  nobody (unseen DM)" : $"Cast as:  {caster.Name}", labelStyle);
+            GUILayout.Space(8);
+
+            if (GUILayout.Button(caster == null ? "Pick a creature..." : "Change...", _smallButtonStyle, GUILayout.Height(30)) && _openFilter < 0)
+            {
+                StartPickingCaster();
+            }
+
+            if (caster != null && GUILayout.Button("Nobody", _smallButtonStyle, GUILayout.Height(30)) && _openFilter < 0)
+            {
+                _caster = null;
+            }
+        }
+
+        GUILayout.FlexibleSpace();
+        GUILayout.EndHorizontal();
+
+        if (_source == 1)
+        {
+            DmTraps.DrawPanel(labelStyle, buttonStyle);
+            return;
+        }
 
         // Search + filters
         GUILayout.BeginHorizontal();
         GUILayout.Label("Search", labelStyle, GUILayout.Width(70));
         _search = GUILayout.TextField(_search, GUILayout.Width(220), GUILayout.Height(30));
         GUILayout.Space(10);
-
-        _smallButtonStyle ??= new GUIStyle(GUI.skin.button) { fontSize = 14, padding = new RectOffset(6, 6, 3, 3) };
 
         for (var i = 0; i < FilterNames.Length; i++)
         {
@@ -226,15 +300,27 @@ internal static class DmSpellTool
         _castLevel = Mathf.Clamp(_castLevel, minLevel, maxLevel);
         GUILayout.Space(30);
 
-        // Attack roll choice (only matters for attack-roll spells, but always available)
-        GUILayout.Label("Attack:", labelStyle, GUILayout.Width(70));
-        var attack = GUILayout.Toolbar(_rollAttack ? 1 : 0, new[] { "Auto-hit", "Roll attack" }, buttonStyle,
-            GUILayout.Width(250), GUILayout.Height(30));
-        _rollAttack = attack == 1;
-
-        if (_rollAttack)
+        // Attack roll choice (only matters for attack-roll spells, but always available). With a
+        // caster the game itself rolls the attack: d20 + this bonus.
+        if (caster != null)
         {
-            GUILayout.Label("d20 +", labelStyle, GUILayout.Width(55));
+            GUILayout.Label("Attack rolls: the game rolls d20 +", labelStyle);
+        }
+        else
+        {
+            GUILayout.Label("Attack:", labelStyle, GUILayout.Width(70));
+            var attack = GUILayout.Toolbar(_rollAttack ? 1 : 0, new[] { "Auto-hit", "Roll attack" }, buttonStyle,
+                GUILayout.Width(250), GUILayout.Height(30));
+            _rollAttack = attack == 1;
+
+            if (_rollAttack)
+            {
+                GUILayout.Label("d20 +", labelStyle, GUILayout.Width(55));
+            }
+        }
+
+        if (caster != null || _rollAttack)
+        {
             var bonus = GUILayout.TextField(_attackBonus, GUILayout.Width(50), GUILayout.Height(30));
 
             if (bonus != _attackBonus)
@@ -247,50 +333,36 @@ internal static class DmSpellTool
         GUILayout.FlexibleSpace();
         GUILayout.EndHorizontal();
 
-        // Save DC (list with tooltips, or manual)
-        GUILayout.BeginHorizontal();
-        GUILayout.Label(effect.HasSavingThrow ? $"Save DC ({effect.SavingThrowAbility})" : "Save DC (no save)",
-            labelStyle, GUILayout.Width(200));
-
-        for (var i = 0; i < DcChoices.Length; i++)
-        {
-            var on = GUILayout.Toggle(_dcChoice == i, new GUIContent(DcChoices[i].Label, DcChoices[i].Tip), buttonStyle,
-                GUILayout.Height(30));
-
-            if (on && _dcChoice != i)
-            {
-                _dcChoice = i;
-            }
-        }
-
-        var manual = GUILayout.Toggle(_dcChoice == -1, new GUIContent("Manual", "Type any DC."), buttonStyle, GUILayout.Height(30));
-
-        if (manual && _dcChoice != -1)
-        {
-            _dcChoice = -1;
-        }
-
-        if (_dcChoice == -1)
-        {
-            _manualDc = GUILayout.TextField(_manualDc, GUILayout.Width(50), GUILayout.Height(30));
-        }
-
-        GUILayout.FlexibleSpace();
-        GUILayout.EndHorizontal();
-
-        // Tooltip line for the DC buttons
-        GUILayout.Label(string.IsNullOrEmpty(GUI.tooltip) ? " " : GUI.tooltip, labelStyle);
+        DrawDcRow(labelStyle, buttonStyle, effect.HasSavingThrow ? $"Save DC ({effect.SavingThrowAbility})" : "Save DC (no save)", 0);
 
         // Targets
-        var mode = ModeFor(effect);
+        var mode = ModeFor(effect, caster != null);
+
+        // A spell that leaves an object on the map (cloud, darkness, wall...): the game makes that
+        // object for the caster, so it needs one (with no caster the game crashed at the next turn
+        // start - Pyrae, 2026-11-09).
+        var needsCaster = caster == null && effect.HasEffectProxy;
+
+        if (needsCaster)
+        {
+            GUILayout.Label("This spell leaves something on the map (a cloud, darkness, a wall...) that has to belong to a caster. " +
+                            "Pick a creature under \"Cast as\" first.", labelStyle);
+        }
 
         GUILayout.BeginHorizontal();
+        var selfOnly = caster != null && mode == Mode.Characters && effect.TargetType == RuleDefinitions.TargetType.Self;
         var how = mode switch
         {
+            Mode.Characters when selfOnly => $"Cast now (on {caster.Name})",
             Mode.Characters => "Pick targets on the map (click characters, right-click to cast)",
+            Mode.Point when effect.TargetType == RuleDefinitions.TargetType.Position => "Choose the square on the map (one click)",
             Mode.Point => "Choose area on map (click the centre)",
+            _ when caster != null && IsCasterCentred(effect) => $"Cast around {caster.Name} (click the map to confirm)",
+            _ when caster != null => $"Choose the direction on the map (it starts at {caster.Name})",
             _ => "Choose area on map (click where it starts, then the direction)"
         };
+
+        GUI.enabled = _openFilter < 0 && !needsCaster;
 
         if (GUILayout.Button(how, buttonStyle, GUILayout.Height(36)))
         {
@@ -302,6 +374,69 @@ internal static class DmSpellTool
 
         GUI.enabled = true;
         DrawFilterPopup();
+    }
+
+    // The save DC choices (shared with the Traps list). ownDc > 0 adds "the trap's own DC" as a choice.
+    internal static bool UseOwnDc = true;
+
+    internal static void DrawDcRow(GUIStyle labelStyle, GUIStyle buttonStyle, string label, int ownDc)
+    {
+        GUILayout.BeginHorizontal();
+        GUILayout.Label(label, labelStyle, GUILayout.Width(200));
+
+        var own = ownDc > 0 && UseOwnDc;
+
+        if (ownDc > 0)
+        {
+            var on = GUILayout.Toggle(own, new GUIContent($"Trap's own {ownDc}", "The DC this trap has in the Dungeon Maker."), buttonStyle, GUILayout.Height(30));
+
+            if (on && !own)
+            {
+                UseOwnDc = true;
+                own = true;
+            }
+        }
+
+        for (var i = 0; i < DcChoices.Length; i++)
+        {
+            var on = GUILayout.Toggle(!own && _dcChoice == i, new GUIContent(DcChoices[i].Label, DcChoices[i].Tip), buttonStyle,
+                GUILayout.Height(30));
+
+            if (on && (own || _dcChoice != i))
+            {
+                _dcChoice = i;
+                own = false;
+
+                if (ownDc > 0)
+                {
+                    UseOwnDc = false;
+                }
+            }
+        }
+
+        var manual = GUILayout.Toggle(!own && _dcChoice == -1, new GUIContent("Manual", "Type any DC."), buttonStyle, GUILayout.Height(30));
+
+        if (manual && (own || _dcChoice != -1))
+        {
+            _dcChoice = -1;
+            own = false;
+
+            if (ownDc > 0)
+            {
+                UseOwnDc = false;
+            }
+        }
+
+        if (!own && _dcChoice == -1)
+        {
+            _manualDc = GUILayout.TextField(_manualDc, GUILayout.Width(50), GUILayout.Height(30));
+        }
+
+        GUILayout.FlexibleSpace();
+        GUILayout.EndHorizontal();
+
+        // Tooltip line for the DC buttons
+        GUILayout.Label(string.IsNullOrEmpty(GUI.tooltip) ? " " : GUI.tooltip, labelStyle);
     }
 
     private static void DrawFilterPopup()
@@ -538,11 +673,31 @@ internal static class DmSpellTool
     // Targeting on the map
     // ============================================================================================
 
-    private static Mode ModeFor(EffectDescription effect)
+    // Areas centred on the caster (Destructive Wave...): a DM spell has no caster, so the DM clicks
+    // where an invisible stand-in stands, then the direction it faces (Pyrae, 2026-11-08). Cones and
+    // lines from the caster (Burning Hands) already work that way.
+    internal static bool IsCasterCentred(EffectDescription effect) =>
+        effect != null && effect.IsAoE && effect.RangeType == RuleDefinitions.RangeType.Self &&
+        effect.ShapeType is MetricsDefinitions.GeometricShapeType.Sphere or MetricsDefinitions.GeometricShapeType.Cube
+            or MetricsDefinitions.GeometricShapeType.Cylinder or MetricsDefinitions.GeometricShapeType.WallRing;
+
+    private static Mode ModeFor(EffectDescription effect, bool withCaster)
     {
+        // Spells placed on a square (Spiritual Weapon, Flaming Sphere...): only a real caster can
+        // cast those; the DM clicks the square.
+        if (withCaster && effect.TargetType == RuleDefinitions.TargetType.Position)
+        {
+            return Mode.Point;
+        }
+
         if (!effect.IsAoE)
         {
             return Mode.Characters;
+        }
+
+        if (IsCasterCentred(effect))
+        {
+            return Mode.TwoPoint;
         }
 
         return effect.ShapeType switch
@@ -560,19 +715,66 @@ internal static class DmSpellTool
 
     private static void StartTargeting(Mode mode)
     {
+        var caster = Caster;
+        var effect = _selected?.Spell?.EffectDescription;
+
+        // A self-only spell cast by a creature needs no picking.
+        if (caster != null && effect != null && mode == Mode.Characters && effect.TargetType == RuleDefinitions.TargetType.Self)
+        {
+            SendCastAs(new List<GameLocationCharacter> { caster }, caster.LocationPosition);
+            return;
+        }
+
         _mode = mode;
+        _withCaster = caster != null;
         _clickReady = false;
         _haveFirstPoint = false;
         MapTargets.Clear();
-        DmSpawnMenu.Close();
+        DmSpawnMenu.CloseForMap();
+
+        // With a caster, cones / lines / caster-centred areas start at the caster: one click.
+        if (caster != null && mode == Mode.TwoPoint)
+        {
+            _haveFirstPoint = true;
+            _firstCell = caster.LocationPosition;
+        }
 
         var spellName = _selected?.Title ?? "?";
+        var by = caster != null ? $" (cast by {caster.Name})" : string.Empty;
         DmOverlay.Show(mode switch
         {
-            Mode.Characters => $"{spellName}: click characters to add/remove them, then right-click to cast (Esc cancels).",
-            Mode.Point => $"{spellName}: click the centre of the area (right-click or Esc cancels).",
+            Mode.Characters => $"{spellName}{by}: click characters to add/remove them, then right-click to cast (Esc cancels).",
+            Mode.Point when effect != null && effect.TargetType == RuleDefinitions.TargetType.Position =>
+                $"{spellName}{by}: click the square where it appears (right-click or Esc cancels).",
+            Mode.Point => $"{spellName}{by}: click the centre of the area (right-click or Esc cancels).",
+            _ when caster != null && IsCasterCentred(effect) => $"{spellName}{by}: click anywhere on the map to cast (right-click or Esc cancels).",
+            _ when caster != null => $"{spellName}{by}: click the direction (right-click or Esc cancels).",
+            _ when IsCasterCentred(effect) =>
+                $"{spellName}: click where the (invisible) caster stands, then click the direction it faces (right-click or Esc cancels).",
             _ => $"{spellName}: click where it starts, then click the direction (right-click or Esc cancels)."
         });
+    }
+
+    // "Cast as": click a creature on the map; it becomes the caster of the next spells.
+    private static void StartPickingCaster()
+    {
+        _mode = Mode.PickCaster;
+        _withCaster = false;
+        _clickReady = false;
+        MapTargets.Clear();
+        DmSpawnMenu.CloseForMap();
+        DmOverlay.Show("Cast as: click the creature that casts the spell (right-click or Esc cancels).");
+    }
+
+    // Traps (DmTraps): click the spot where the trap goes off, then the creatures it hits.
+    internal static void StartTrapTargeting(string trapTitle)
+    {
+        _mode = Mode.TrapSpot;
+        _withCaster = false;
+        _clickReady = false;
+        MapTargets.Clear();
+        DmSpawnMenu.CloseForMap();
+        DmOverlay.Show($"{trapTitle}: click the spot where it goes off (right-click or Esc cancels).");
     }
 
     internal static void CancelTargeting(string why)
@@ -582,13 +784,21 @@ internal static class DmSpellTool
             return;
         }
 
+        var pickingCaster = _mode == Mode.PickCaster;
         _mode = Mode.None;
+        _withCaster = false;
         MapTargets.Clear();
         _shape?.Hide();
 
         if (why != null)
         {
             DmOverlay.Show(why);
+        }
+
+        // Picking the caster is a step of setting up a cast: back to the menu afterwards.
+        if (pickingCaster && Gui.GameLocation != null)
+        {
+            DmSpawnMenu.OpenKeepTab();
         }
     }
 
@@ -613,7 +823,14 @@ internal static class DmSpellTool
 
         if (Input.GetKeyDown(KeyCode.Escape))
         {
-            CancelTargeting("Spell cancelled.");
+            CancelTargeting("Cancelled.");
+            return;
+        }
+
+        // The caster died or left while targeting: never fall back to an unseen-DM cast by surprise.
+        if (_withCaster && Caster == null)
+        {
+            CancelTargeting("The caster is gone - spell cancelled.");
             return;
         }
 
@@ -633,7 +850,7 @@ internal static class DmSpellTool
             return true;
         }
 
-        if (_mode == Mode.Characters)
+        if (_mode is Mode.Characters or Mode.TrapTargets or Mode.PickCaster)
         {
             var hovered = ServiceRepository.GetService<IGameLocationSelectionService>()?.HoveredCharacters;
             var character = hovered?.FirstOrDefault(c => c?.RulesetCharacter != null && !DmSideline.IsSidelined(c.RulesetCharacter));
@@ -644,12 +861,27 @@ internal static class DmSpellTool
                 return true;
             }
 
+            if (_mode == Mode.PickCaster)
+            {
+                if (character.RulesetCharacter.IsDeadOrDyingOrUnconscious)
+                {
+                    DmOverlay.Show($"{character.Name} can't cast right now (down) - pick another creature.");
+                    return true;
+                }
+
+                _caster = character;
+                CancelTargeting($"Casting as {character.Name}. Pick a spell and cast it; \"Nobody\" goes back to the unseen DM.");
+                return true;
+            }
+
             if (!MapTargets.Remove(character))
             {
                 MapTargets.Add(character);
             }
 
-            DmOverlay.Show($"{MapTargets.Count} target(s) - right-click to cast, Esc to cancel.");
+            DmOverlay.Show(_mode == Mode.TrapTargets
+                ? $"{MapTargets.Count} creature(s) hit - right-click to set it off, Esc to cancel."
+                : $"{MapTargets.Count} target(s) - right-click to cast, Esc to cancel.");
             return true;
         }
 
@@ -660,6 +892,22 @@ internal static class DmSpellTool
         }
 
         var cell = location.HoveredLocation;
+
+        if (_mode == Mode.TrapSpot)
+        {
+            _trapCell = cell;
+            _mode = Mode.TrapTargets;
+            DmOverlay.Show("Now click the creatures it hits (click again to take one off). Right-click sets it off - with nobody picked it is just the effect. Esc cancels.");
+            return true;
+        }
+
+        // Cast by a creature: the game works out who is in the area itself.
+        if (_withCaster)
+        {
+            SendCastAs(new List<GameLocationCharacter>(), cell);
+            CancelTargeting(null);
+            return true;
+        }
 
         if (_mode == Mode.TwoPoint && !_haveFirstPoint)
         {
@@ -693,14 +941,27 @@ internal static class DmSpellTool
             return false;
         }
 
-        if (_mode == Mode.Characters && MapTargets.Count > 0)
+        if (_mode == Mode.TrapTargets)
         {
-            SendCast(MapTargets.ToList(), CellCenter(MapTargets[0]), Vector3.forward);
+            DmTraps.Send(MapTargets.ToList(), _trapCell);
+            CancelTargeting(null);
+        }
+        else if (_mode == Mode.Characters && MapTargets.Count > 0)
+        {
+            if (_withCaster)
+            {
+                SendCastAs(MapTargets.ToList(), MapTargets[0].LocationPosition);
+            }
+            else
+            {
+                SendCast(MapTargets.ToList(), CellCenter(MapTargets[0]), Vector3.forward);
+            }
+
             CancelTargeting(null);
         }
         else
         {
-            CancelTargeting("Spell cancelled.");
+            CancelTargeting("Cancelled.");
         }
 
         return true;
@@ -713,12 +974,46 @@ internal static class DmSpellTool
         origin = default;
         direction = Vector3.forward;
 
+        // Cast by a creature: exactly what the game's casting works out from the same click
+        // (CharacterActionMagicEffect), so the outline shows what the cast will do.
+        var caster = _withCaster ? Caster : null;
+
+        if (caster != null)
+        {
+            var aim = AimPoint(effect, cell);
+
+            if (effect.TargetType == RuleDefinitions.TargetType.Cube && effect.RangeType == RuleDefinitions.RangeType.Distance)
+            {
+                var size = effect.TargetParameter;
+                aim += new Vector3(0f, 0.5f * size - 0.5f, 0f);
+
+                if (size % 2 == 0)
+                {
+                    aim += new Vector3(0.5f, 0f, 0.5f);
+                }
+            }
+
+            ServiceRepository.GetService<IGameLocationTargetingService>().ComputeTargetingParameters(
+                aim, caster, caster.LocationPosition, effect.ShapeType, effect.RangeType, ref origin, ref direction);
+            return;
+        }
+
         if (_mode == Mode.TwoPoint)
         {
             origin = positioning.GetWorldPositionFromGridPosition(_firstCell);
             var target = positioning.GetWorldPositionFromGridPosition(cell);
             var flat = new Vector3(target.x - origin.x, 0f, target.z - origin.z);
             direction = flat.sqrMagnitude > 0.01f ? flat.normalized : Vector3.forward;
+
+            // Caster-centred: the area sits on the stand-in's spot exactly as a one-click area would.
+            if (IsCasterCentred(effect))
+            {
+                var facing = direction;
+                ServiceRepository.GetService<IGameLocationTargetingService>().ComputeTargetingParameters(
+                    origin, null, default, effect.ShapeType, RuleDefinitions.RangeType.Distance, ref origin, ref direction);
+                direction = facing;
+            }
+
             return;
         }
 
@@ -727,10 +1022,18 @@ internal static class DmSpellTool
             aimed, null, default, effect.ShapeType, RuleDefinitions.RangeType.Distance, ref origin, ref direction);
     }
 
+    // Where a click on this square aims, the way the game's own spell cursor does it: areas that
+    // start at the caster (cones, lines...) aim half a square above the floor.
+    internal static Vector3 AimPoint(EffectDescription effect, int3 cell)
+    {
+        var point = ServiceRepository.GetService<IGameLocationPositioningService>().GetWorldPositionFromGridPosition(cell);
+        return RuleDefinitions.IsUsingFloatingImpactPoint(effect.RangeType, effect.TargetType) ? point + new Vector3(0f, 0.5f, 0f) : point;
+    }
+
     // The game's own area outline, following the mouse.
     private static void UpdatePreview()
     {
-        if (_mode is Mode.None or Mode.Characters || _selected == null)
+        if (_mode is not (Mode.Point or Mode.TwoPoint) || _selected == null)
         {
             _shape?.Hide();
             return;
@@ -818,10 +1121,10 @@ internal static class DmSpellTool
         }
     }
 
-    // Numbered markers over picked characters.
+    // Markers on the map while targeting: numbers over picked characters, the caster, the trap's spot.
     internal static void OnGUI()
     {
-        if (_mode != Mode.Characters || MapTargets.Count == 0)
+        if (_mode == Mode.None)
         {
             return;
         }
@@ -835,16 +1138,32 @@ internal static class DmSpellTool
 
         _markStyle ??= new GUIStyle(GUI.skin.box) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
 
-        for (var i = 0; i < MapTargets.Count; i++)
+        void Mark(int3 cell, float height, string text, float width)
         {
-            var cell = MapTargets[i].LocationPosition;
-            var screen = camera.WorldToScreenPoint(new Vector3(cell.x + 0.5f, cell.y + 2.2f, cell.z + 0.5f));
+            var screen = camera.WorldToScreenPoint(new Vector3(cell.x + 0.5f, cell.y + height, cell.z + 0.5f));
 
             if (screen.z > 0)
             {
-                GUI.Box(new Rect(screen.x - 18, Screen.height - screen.y - 18, 36, 36),
-                    (i + 1).ToString(CultureInfo.InvariantCulture), _markStyle);
+                GUI.Box(new Rect(screen.x - width / 2f, Screen.height - screen.y - 18, width, 36), text, _markStyle);
             }
+        }
+
+        if (_mode is Mode.Characters or Mode.TrapTargets)
+        {
+            for (var i = 0; i < MapTargets.Count; i++)
+            {
+                Mark(MapTargets[i].LocationPosition, 2.2f, (i + 1).ToString(CultureInfo.InvariantCulture), 36f);
+            }
+        }
+
+        if (_mode == Mode.TrapTargets)
+        {
+            Mark(_trapCell, 0.6f, "Trap", 80f);
+        }
+
+        if (_withCaster && Caster != null)
+        {
+            Mark(_caster.LocationPosition, 2.9f, "Caster", 100f);
         }
     }
 
@@ -852,7 +1171,7 @@ internal static class DmSpellTool
     // Casting (synced)
     // ============================================================================================
 
-    private static int CurrentDc()
+    internal static int CurrentDc()
     {
         if (_dcChoice >= 0)
         {
@@ -873,7 +1192,9 @@ internal static class DmSpellTool
             return;
         }
 
-        if (targets.Count == 0)
+        // A lasting area (Stinking Cloud, Darkness, Fog Cloud...) is cast even on an empty spot -
+        // whoever walks in later is affected.
+        if (targets.Count == 0 && !IsLastingArea(_selected.Spell.EffectDescription))
         {
             DmOverlay.Show($"{_selected.Title}: nobody in the area - nothing cast.");
             return;
@@ -889,6 +1210,29 @@ internal static class DmSpellTool
             bonus,
             targets.Select(c => c.RulesetCharacter.Guid.ToString(CultureInfo.InvariantCulture)).ToArray(),
             new[] { origin.x, origin.y, origin.z, direction.x, direction.y, direction.z });
+    }
+
+    // "Cast as": the chosen creature casts the spell for real (DmCastAs, on every PC).
+    private static void SendCastAs(List<GameLocationCharacter> targets, int3 cell)
+    {
+        var caster = Caster;
+
+        if (_selected == null || caster == null)
+        {
+            DmOverlay.Show("The caster is gone - nothing cast.");
+            return;
+        }
+
+        int.TryParse(_attackBonus, NumberStyles.Integer, CultureInfo.InvariantCulture, out var bonus);
+
+        DmNetwork.Send(DmNetwork.DmCommand.CastAs,
+            caster.RulesetCharacter.Guid.ToString(CultureInfo.InvariantCulture),
+            _selected.Spell.Name,
+            _castLevel,
+            CurrentDc(),
+            bonus,
+            targets.Select(c => c.RulesetCharacter.Guid.ToString(CultureInfo.InvariantCulture)).ToArray(),
+            new[] { cell.x, cell.y, cell.z });
     }
 
     // Runs on every PC at the scheduled tick.
@@ -1013,6 +1357,7 @@ internal static class DmSpellTool
         var direction = new Vector3(place[3], place[4], place[5]);
         var cell = new int3(Mathf.FloorToInt(origin.x), Mathf.FloorToInt(origin.y), Mathf.FloorToInt(origin.z));
 
+        PlayStandInVisual(effect, title, origin, direction);
         PlayAreaVisual(effect, title, origin, direction);
         Trigger(wrapper, hits, addDice, dc, cell);
 
@@ -1096,9 +1441,62 @@ internal static class DmSpellTool
         }
     }
 
+    // Caster-centred areas: the animation that normally plays on the caster, played at the invisible
+    // stand-in's spot, facing the chosen direction.
+    private static void PlayStandInVisual(EffectDescription effect, string title, Vector3 origin, Vector3 direction)
+    {
+        if (!IsCasterCentred(effect))
+        {
+            return;
+        }
+
+        try
+        {
+            var particles = effect.EffectParticleParameters;
+            var prefab = particles?.CasterSelfParticle;
+
+            if (prefab == null)
+            {
+                prefab = particles?.CasterParticle;
+            }
+
+            if (prefab == null)
+            {
+                Main.Log($"DM spell {title}: no caster animation to play");
+                return;
+            }
+
+            var facing = direction.sqrMagnitude > 0.01f ? direction : Vector3.forward;
+            var rotation = Quaternion.LookRotation(facing);
+            var positioning = ServiceRepository.GetService<IGameLocationPositioningService>();
+            var parameters = new ParticleSentParameters
+            {
+                Source = title,
+                ImpactPoint = origin,
+                Origin = origin,
+                Direction = facing,
+                ImpactRotation = rotation,
+                ImpactPlanePoint = positioning.GetImpactPlanePosition(origin),
+                Duration = 1f,
+                ComputedTargetParameter = effect.TargetParameter
+            };
+
+            var element = WorldLocationPoolManager.GetElement(prefab, activeState: true);
+            element.transform.SetPositionAndRotation(origin, rotation);
+            element.GetComponent<ParticleSetup>()?.Setup(parameters);
+
+            // Without a caster to follow, keep it on the stand-in's spot.
+            element.transform.SetPositionAndRotation(origin, rotation);
+        }
+        catch (Exception ex)
+        {
+            Main.Log("DM spell stand-in visual failed (effect still applied): " + ex.Message);
+        }
+    }
+
     private static void Trigger(EnvironmentEffectDefinition wrapper, List<GameLocationCharacter> targets, int addDice, int dc, int3 cell)
     {
-        if (targets.Count == 0)
+        if (targets.Count == 0 && !IsLastingArea(wrapper?.EffectDescription))
         {
             return;
         }
@@ -1111,6 +1509,7 @@ internal static class DmSpellTool
 
         var effect = ServiceRepository.GetService<IRulesetImplementationService>().InstantiateEffectEnvironment(
             null, wrapper, dc, addDice, false, default, cell, "DMSpell", false);
+        PlaceLastingArea(effect, cell);
 
         var affected = Traverse.Create(environment).Field("affectedCharacters").GetValue<List<GameLocationCharacter>>();
         affected.Clear();
@@ -1129,6 +1528,104 @@ internal static class DmSpellTool
 
         AccessTools.Method(typeof(GameLocationEnvironmentManager), "TriggerEnvironmentEffect", new[] { typeof(RulesetEffectEnvironment) })
             .Invoke(environment, new object[] { effect });
+
+        // Lasting area: make sure it sits on the cast spot, then have the game work out the squares
+        // it covers now (that draws the cloud and makes walking in / starting a turn in it count).
+        if (PlaceLastingArea(effect, cell))
+        {
+            try
+            {
+                AccessTools.Method(typeof(GameLocationEnvironmentManager), "UpdateTopologyChangesOfGlobalEffects")
+                    ?.Invoke(environment, new object[] { null });
+            }
+            catch (Exception ex)
+            {
+                Main.Log("DM spell lasting area refresh failed: " + ex.Message);
+            }
+        }
+
+        LogVisualReport(wrapper, effect, environment, targets.Count);
+    }
+
+    // Spells whose area stays on the map for a while (clouds, darkness, walls of fire...).
+    internal static bool IsLastingArea(EffectDescription d) =>
+        d != null && d.IsAoE && d.DurationType != RuleDefinitions.DurationType.Instantaneous &&
+        (d.RecurrentEffect != RuleDefinitions.RecurrentEffect.No || d.HasFormOfType(EffectForm.EffectFormType.Topology));
+
+    // A trap effect's map position is never set by the game (a spell's is set by its caster's cast),
+    // so a lasting DM area sat at the map's corner square 0,0,0 and covered nothing there
+    // (v0.19.4 report: trackedCells=0). Returns true when the effect has a map position to set.
+    private static bool PlaceLastingArea(RulesetEffect effect, int3 cell)
+    {
+        if (effect?.EntityImplementation is not GameLocationEffect location)
+        {
+            return false;
+        }
+
+        location.Position = cell;
+        location.Position2 = cell;
+        location.SourceOriginalPosition = cell;
+        return true;
+    }
+
+    // Research (v0.19.4, Pyrae 2026-11-08: Stinking Cloud's cloud and Destructive Wave's animation don't
+    // show): one mod-log line per DM spell saying which animations the spell has and whether the
+    // game took it as a lasting area (the lasting cloud is drawn cell by cell from that).
+    private static void LogVisualReport(EnvironmentEffectDefinition wrapper, RulesetEffectEnvironment effect, GameLocationEnvironmentManager environment, int targetCount)
+    {
+        try
+        {
+            var d = wrapper.EffectDescription;
+            var p = d.EffectParticleParameters;
+            var has = new List<string>();
+
+            void Check(string label, Func<GameObject> get)
+            {
+                try
+                {
+                    if (get() != null)
+                    {
+                        has.Add(label);
+                    }
+                }
+                catch
+                {
+                    has.Add(label + "(error)");
+                }
+            }
+
+            if (p != null)
+            {
+                Check("caster", () => p.CasterParticle);
+                Check("casterSelf", () => p.CasterSelfParticle);
+                Check("effect", () => p.EffectParticle);
+                Check("zone", () => p.ZoneParticle);
+                Check("impact", () => p.ImpactParticle);
+                Check("target", () => p.TargetParticle);
+                Check("cellStart", () => p.ActiveEffectCellStartParticle);
+                Check("cell", () => p.ActiveEffectCellParticle);
+                Check("surfaceStart", () => p.ActiveEffectSurfaceStartParticle);
+            }
+
+            var global = Traverse.Create(environment).Field("globalActiveEffects").GetValue() as System.Collections.IEnumerable;
+            var registered = global != null && global.Cast<object>().Contains(effect);
+            var trackers = Traverse.Create(environment).Field("topologyTrackersByEffect").GetValue() as System.Collections.IDictionary;
+            var covered = -1;
+
+            if (trackers != null && trackers.Contains(effect))
+            {
+                covered = (Traverse.Create(trackers[effect]).Field("currentCoveredCells").GetValue() as HashSet<int3>)?.Count ?? -1;
+            }
+
+            Main.Log($"DM spell visuals report: {wrapper.name} shape={d.ShapeType} target={d.TargetType} range={d.RangeType} " +
+                     $"duration={d.DurationType}/{d.DurationParameter} recurrent={d.RecurrentEffect} topology={d.HasFormOfType(EffectForm.EffectFormType.Topology)} " +
+                     $"targets={targetCount} ongoing={effect.IsOnGoing()} entity={effect.EntityImplementation?.GetType().Name ?? "none"} " +
+                     $"registeredLasting={registered} trackedCells={covered} hasActiveParticles={p?.HasActiveEffectParticles} particles=[{string.Join(",", has)}]");
+        }
+        catch (Exception ex)
+        {
+            Main.Log("DM spell visuals report failed: " + ex.Message);
+        }
     }
 
     // --- Remembered attack bonus ----------------------------------------------------------------
@@ -1239,17 +1736,60 @@ internal static class DmSpellEffectsRegisterPatch
 // Healing (and a few other effect types) read the caster's details and crashed with no caster.
 // While a DM spell applies, non-damage forms get the target itself as the "caster" (it adds
 // nothing: no ability modifier, as Pyrae chose). Damage keeps no caster.
+// v0.20.0: also when a lasting DM spell applies again later (at a creature's turn start, or when it
+// walks in) - that happens outside the cast, with no caster again, and crashed the same way the
+// cloud did (review, 2026-11-09).
 [HarmonyPatch(typeof(RulesetImplementationManager), nameof(RulesetImplementationManager.ApplyEffectForm))]
 internal static class DmSpellCasterForFormsPatch
 {
+    private static bool IsDmSpell(RulesetEffect effect) =>
+        effect is RulesetEffectEnvironment { EnvironmentEffectDefinition: not null } environment
+        && environment.EnvironmentEffectDefinition.Name.StartsWith(DmSpellTool.WrapperPrefix, StringComparison.Ordinal);
+
     private static void Prefix(EffectForm effectForm, ref RulesetImplementationDefinitions.ApplyFormsParams formsParams)
     {
-        if (!DmSpellTool.Applying || formsParams.sourceCharacter != null || effectForm == null
-            || effectForm.FormType == EffectForm.EffectFormType.Damage)
+        if (formsParams.sourceCharacter != null || effectForm == null
+            || effectForm.FormType == EffectForm.EffectFormType.Damage
+            || !(DmSpellTool.Applying || IsDmSpell(formsParams.activeEffect)))
+        {
+            return;
+        }
+
+        // Not for cloud objects: with the target as stand-in owner the game made the cloud at the
+        // map's corner (0,0,0), owned by whoever was hit (found 2026-11-09). Left with no caster, the
+        // patch below skips it; such spells are cast "as" a creature instead.
+        if (effectForm.FormType == EffectForm.EffectFormType.Summon && effectForm.SummonForm?.SummonType == SummonForm.Type.EffectProxy)
         {
             return;
         }
 
         formsParams.sourceCharacter = formsParams.targetCharacter as RulesetCharacter;
+    }
+}
+
+// Clouds (Stinking Cloud, Fog Cloud, Darkness...) are a "cloud object" (effect proxy) the game
+// creates for the caster. A DM spell has no caster, and the game then crashes at the next turn
+// start in the area (Pyrae, 2026-11-09: "Solasta has detected an instability" - NullReference in
+// ApplySummonForm). Until DM clouds get an owner, skip making the cloud object when there is no
+// caster.
+[HarmonyPatch(typeof(RulesetImplementationManagerLocation), nameof(RulesetImplementationManagerLocation.ApplySummonForm))]
+internal static class DmSpellNoCasterCloudPatch
+{
+    private static bool _logged;
+
+    private static bool Prefix(EffectForm effectForm, RulesetImplementationDefinitions.ApplyFormsParams formsParams)
+    {
+        if (effectForm?.SummonForm?.SummonType != SummonForm.Type.EffectProxy || formsParams.sourceCharacter != null)
+        {
+            return true;
+        }
+
+        if (!_logged)
+        {
+            _logged = true;
+            Main.Log("Cloud object skipped: the effect has no caster (DM spell) - " + formsParams.activeEffect?.SourceDefinition?.Name);
+        }
+
+        return false;
     }
 }

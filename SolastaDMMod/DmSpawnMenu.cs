@@ -81,9 +81,9 @@ internal static class DmSpawnMenu
     private static bool _dragging;                       // moving the window by its title strip
     private static Vector2 _dragOffset;
     private static Vector2 _pos = new(-1f, -1f);        // top-left corner; x < 0 = centre it
-    private static bool _layoutLoaded;
+    private static string _layoutLoadedFor;
     private const float TitleHeight = 28f;
-    private const string PrefKey = "SolastaDMMod.Menu.";
+    private static string PrefKey => "SolastaDMMod.Menu." + DmMonitor.PrefSuffix;   // main screen / second monitor
     private static GUIStyle _titleStyle;
     private static GUIStyle _rowStyle, _rowSelectedStyle, _rowRightStyle;
     private static GUIStyle _labelStyle, _bigButtonStyle, _countStyle, _gripStyle;
@@ -155,6 +155,19 @@ internal static class DmSpawnMenu
         }
     }
 
+    // A tool that needs map clicks: the menu gets out of the way on the main screen; on the DM's
+    // second monitor it doesn't cover the map, so it stays open.
+    internal static void CloseForMap()
+    {
+        if (!DmMonitor.UiOnMonitor)
+        {
+            Close();
+        }
+    }
+
+    // The open menu sits over the map (main screen only).
+    internal static bool CoversMap => _open && !DmMonitor.UiOnMonitor;
+
     internal static void Close()
     {
         _open = false;
@@ -170,7 +183,7 @@ internal static class DmSpawnMenu
             return;
         }
 
-        _open = false;
+        _open = DmMonitor.UiOnMonitor;   // second monitor: the menu stays open while placing
         _openDropdown = 0;
         _placing = true;
         _placeReady = false;
@@ -186,6 +199,28 @@ internal static class DmSpawnMenu
     // Called every frame (from DmOverlay.Update).
     internal static void Update()
     {
+        // Game keys while the menu is open: main screen - off the whole time (as before); second
+        // monitor - the menu can stay open all session, so off only while typing in a text box.
+        // Re-checked every frame in case the game switches its keys back on.
+        // Second monitor: the menu is always open on a map (no DM menu button there).
+        if (DmMonitor.UiOnMonitor && !_open && Gui.GameLocation != null && DmNetwork.IsHost)
+        {
+            BuildListIfNeeded();
+            _open = true;
+        }
+
+        if (_open)
+        {
+            if (DmMonitor.UiOnMonitor && !DmKeys.Typing)
+            {
+                EnableGameKeys();
+            }
+            else
+            {
+                DisableGameKeys();
+            }
+        }
+
         if (_placing && !_placeReady && !Input.GetMouseButton(0))
         {
             _placeReady = true;
@@ -195,10 +230,11 @@ internal static class DmSpawnMenu
         {
             if (Input.GetMouseButton(0))
             {
-                var mouse = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+                var mouse = DmMonitor.UiMouse;
+                // Stops at the screen edge (the window never slides the other way; Pyrae, 2026-11-08).
                 _size = new Vector2(
-                    Mathf.Clamp(mouse.x - _window.x + 6, MinSize.x, Screen.width - 20f),
-                    Mathf.Clamp(mouse.y - _window.y + 6, MinSize.y, Screen.height - 20f));
+                    Mathf.Clamp(mouse.x - _window.x + 6, MinSize.x, Mathf.Max(MinSize.x, DmMonitor.UiWidth - _window.x)),
+                    Mathf.Clamp(mouse.y - _window.y + 6, MinSize.y, Mathf.Max(MinSize.y, DmMonitor.UiHeight - _window.y)));
             }
             else
             {
@@ -211,8 +247,7 @@ internal static class DmSpawnMenu
         {
             if (Input.GetMouseButton(0))
             {
-                var mouse = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
-                _pos = mouse - _dragOffset;
+                _pos = DmMonitor.UiMouse - _dragOffset;
             }
             else
             {
@@ -242,6 +277,11 @@ internal static class DmSpawnMenu
 
             if (map is { enabled: true })
             {
+                if (_disabledMap != null && _disabledMap != map)
+                {
+                    _disabledMap.Enable();   // a different map now: give the old one back first
+                }
+
                 map.Disable();
                 _disabledMap = map;
             }
@@ -276,7 +316,7 @@ internal static class DmSpawnMenu
     // Returns true if the click was used here and must not reach the game.
     internal static bool HandleMapClick(Cursor cursor, bool isMainClick)
     {
-        if (_open)
+        if (CoversMap)
         {
             // The menu covers part of the screen; never let a click through while it's open.
             return true;
@@ -312,7 +352,8 @@ internal static class DmSpawnMenu
         // marks that case with an invalid sector, so reject it.
         if (!locationCursor.HoveredLocationSectorID.IsValid)
         {
-            DmOverlay.Show("Can't place there (no floor under the mouse) - pick another spot.");
+            DmOverlay.Show("Can't place there (no floor under the mouse) - move the mouse over the floor and click again.");
+            Main.Log($"Spawn placing: no floor under the mouse (cursor {cursor?.GetType().Name}, mouse on second monitor: {DmMonitor.MouseOnMonitor})");
             return true;
         }
 
@@ -408,7 +449,7 @@ internal static class DmSpawnMenu
 
     internal static bool HandleRightClick()
     {
-        if (!_placing && !_open)
+        if (!_placing && !CoversMap)
         {
             return false;
         }
@@ -681,14 +722,11 @@ internal static class DmSpawnMenu
             return false;
         }
 
-        var mouse = Input.mousePosition;
-        return _window.Contains(new Vector2(mouse.x, Screen.height - mouse.y));
+        return _window.Contains(DmMonitor.UiMouse);
     }
 
     internal static void OnGUI()
     {
-        DrawMarks();
-
         if (!_open)
         {
             return;
@@ -696,15 +734,21 @@ internal static class DmSpawnMenu
 
         var e = Event.current;
 
-        if (e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape)
+        // Esc closes the menu - on the second monitor only with the mouse there (Esc on the map
+        // cancels a map pick instead and leaves the menu open).
+        if (e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape && !(DmMonitor.UiOnMonitor && !DmMonitor.MouseOnMonitor))
         {
             if (_openDropdown != 0)
             {
                 _openDropdown = 0;
             }
-            else
+            else if (!DmMonitor.UiOnMonitor)
             {
                 Close();
+            }
+            else
+            {
+                GUIUtility.keyboardControl = 0;   // second monitor: Esc just leaves the text box
             }
 
             e.Use();
@@ -716,15 +760,25 @@ internal static class DmSpawnMenu
 
         LoadLayout();
 
-        var width = Mathf.Min(_size.x, Screen.width - 20f);
-        var height = Mathf.Min(_size.y, Screen.height - 20f);
+        var surfaceWidth = DmMonitor.UiWidth;
+        var surfaceHeight = DmMonitor.UiHeight;
+
+        if (_pos.x < 0 && DmMonitor.UiOnMonitor)
+        {
+            // Second monitor, first time: on the left under the toolbar, the combat log on the right.
+            _pos = new Vector2(20f, 220f);
+            _size = new Vector2(Mathf.Max(MinSize.x, surfaceWidth * 0.62f - 30f), Mathf.Max(MinSize.y, surfaceHeight - 240f));
+        }
+
+        var width = Mathf.Min(_size.x, surfaceWidth - 20f);
+        var height = Mathf.Min(_size.y, surfaceHeight - 20f);
 
         if (_pos.x < 0)
         {
-            _pos = new Vector2((Screen.width - width) / 2f, (Screen.height - height) / 2f);
+            _pos = new Vector2((surfaceWidth - width) / 2f, (surfaceHeight - height) / 2f);
         }
 
-        _pos = new Vector2(Mathf.Clamp(_pos.x, 0f, Screen.width - width), Mathf.Clamp(_pos.y, 0f, Screen.height - height));
+        _pos = new Vector2(Mathf.Clamp(_pos.x, 0f, surfaceWidth - width), Mathf.Clamp(_pos.y, 0f, surfaceHeight - height));
         _window = new Rect(_pos.x, _pos.y, width, height);
 
         GUI.Box(_window, string.Empty);
@@ -791,7 +845,7 @@ internal static class DmSpawnMenu
             GUILayout.BeginHorizontal();
             GUILayout.FlexibleSpace();
 
-            if (GUILayout.Button("Close", _bigButtonStyle, GUILayout.Width(110), GUILayout.Height(34)))
+            if (!DmMonitor.UiOnMonitor && GUILayout.Button("Close", _bigButtonStyle, GUILayout.Width(110), GUILayout.Height(34)))
             {
                 Close();
             }
@@ -819,7 +873,7 @@ internal static class DmSpawnMenu
             GUILayout.BeginHorizontal();
             GUILayout.FlexibleSpace();
 
-            if (GUILayout.Button("Close", _bigButtonStyle, GUILayout.Width(110), GUILayout.Height(34)))
+            if (!DmMonitor.UiOnMonitor && GUILayout.Button("Close", _bigButtonStyle, GUILayout.Width(110), GUILayout.Height(34)))
             {
                 Close();
             }
@@ -839,7 +893,7 @@ internal static class DmSpawnMenu
             GUILayout.BeginHorizontal();
             GUILayout.FlexibleSpace();
 
-            if (GUILayout.Button("Close", _bigButtonStyle, GUILayout.Width(110), GUILayout.Height(34)))
+            if (!DmMonitor.UiOnMonitor && GUILayout.Button("Close", _bigButtonStyle, GUILayout.Width(110), GUILayout.Height(34)))
             {
                 Close();
             }
@@ -977,7 +1031,7 @@ internal static class DmSpawnMenu
 
         GUI.enabled = true;
 
-        if (GUILayout.Button("Close", _bigButtonStyle, GUILayout.Width(110), GUILayout.Height(34)))
+        if (!DmMonitor.UiOnMonitor && GUILayout.Button("Close", _bigButtonStyle, GUILayout.Width(110), GUILayout.Height(34)))
         {
             Close();
         }
@@ -1004,7 +1058,7 @@ internal static class DmSpawnMenu
     }
 
     // Numbered markers on the map for spots chosen with "Place one at a time".
-    private static void DrawMarks()
+    internal static void DrawMarks()
     {
         if (!_placing || _marks.Count == 0)
         {
@@ -1113,12 +1167,14 @@ internal static class DmSpawnMenu
     // Menu position and size are remembered between sessions (Unity PlayerPrefs on this PC).
     private static void LoadLayout()
     {
-        if (_layoutLoaded)
+        if (_layoutLoadedFor == PrefKey)
         {
             return;
         }
 
-        _layoutLoaded = true;
+        _layoutLoadedFor = PrefKey;
+        _pos = new Vector2(-1f, -1f);
+        _size = new Vector2(1240f, 760f);
 
         if (PlayerPrefs.HasKey(PrefKey + "w"))
         {

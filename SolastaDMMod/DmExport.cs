@@ -24,8 +24,10 @@ internal static class DmExport
             var monsters = ExportMonsters(Path.Combine(folder, "monsters.csv"));
             var spells = ExportSpells(Path.Combine(folder, "spells.csv"));
             var items = ExportItems(Path.Combine(folder, "items.csv"));
+            var traps = ExportTraps(Path.Combine(folder, "traps.csv"));
+            var trapObjects = ExportTrapObjects(Path.Combine(folder, "trap-objects.csv"));
 
-            var text = $"Exported {monsters} monsters, {spells} spells, {items} items to Mods\\SolastaDMMod\\Export";
+            var text = $"Exported {monsters} monsters, {spells} spells, {items} items, {traps} trap effects, {trapObjects} trap objects to Mods\\SolastaDMMod\\Export";
             Main.Log(text);
             DmOverlay.Show(text + ".");
         }
@@ -208,6 +210,121 @@ internal static class DmExport
                 cost,
                 Description(i.GuiPresentation)
             });
+        }
+
+        Write(path, rows);
+        return all.Count;
+    }
+
+    // --- Trap effects (Pyrae, 2026-11-09: DM traps for effect and narration) ---------------------
+    // Every environment ("trap") effect: what it does and which animations it has. The mod's own
+    // DMSpell_ wrappers are left out.
+
+    private static int ExportTraps(string path)
+    {
+        var all = DatabaseRepository.GetDatabase<EnvironmentEffectDefinition>()
+            .Where(t => t != null && !t.Name.StartsWith(DmSpellTool.WrapperPrefix, StringComparison.Ordinal)).ToList();
+
+        var rows = new List<string[]>
+        {
+            new[]
+            {
+                "Name", "Title", "Dungeon Maker list", "Content pack", "Shape", "Target type", "Range", "Size 1", "Size 2",
+                "Duration", "Recurrent", "Save", "Save DC", "Damage", "Conditions", "Cloud object (proxy)", "Topology",
+                "Other forms", "Animations", "Description"
+            }
+        };
+
+        foreach (var t in all.OrderBy(t => Title(t.GuiPresentation, t.Name), StringComparer.OrdinalIgnoreCase))
+        {
+            var d = t.EffectDescription;
+
+            if (d == null)
+            {
+                rows.Add(new[] { t.Name, Title(t.GuiPresentation, t.Name), t.InDungeonEditor ? "yes" : string.Empty, t.ContentPack.ToString() });
+                continue;
+            }
+
+            var forms = d.EffectForms ?? new List<EffectForm>();
+            var damage = string.Join("; ", forms.Where(f => f.FormType == EffectForm.EffectFormType.Damage && f.DamageForm != null)
+                .Select(f => $"{f.DamageForm.DiceNumber}{f.DamageForm.DieType.ToString().ToLowerInvariant()} {f.DamageForm.DamageType.Replace("Damage", string.Empty)}"));
+            var conditions = string.Join("; ", forms.Where(f => f.FormType == EffectForm.EffectFormType.Condition && f.ConditionForm?.ConditionDefinition != null)
+                .Select(f => $"{f.ConditionForm.Operation} {Title(f.ConditionForm.ConditionDefinition.GuiPresentation, f.ConditionForm.ConditionDefinition.Name)}"));
+            var proxy = string.Join("; ", forms.Where(f => f.FormType == EffectForm.EffectFormType.Summon && f.SummonForm != null)
+                .Select(f => f.SummonForm.SummonType == SummonForm.Type.EffectProxy ? f.SummonForm.EffectProxyDefinitionName : "summon " + f.SummonForm.MonsterDefinitionName));
+            var other = string.Join("; ", forms.Select(f => f.FormType)
+                .Where(f => f is not (EffectForm.EffectFormType.Damage or EffectForm.EffectFormType.Condition or EffectForm.EffectFormType.Summon or EffectForm.EffectFormType.Topology))
+                .Distinct().Select(f => f.ToString()));
+
+            rows.Add(new[]
+            {
+                t.Name, Title(t.GuiPresentation, t.Name), t.InDungeonEditor ? "yes" : string.Empty, t.ContentPack.ToString(),
+                d.ShapeType.ToString(), d.TargetType.ToString(), d.RangeType.ToString(),
+                d.TargetParameter.ToString(CultureInfo.InvariantCulture), d.TargetParameter2.ToString(CultureInfo.InvariantCulture),
+                d.DurationType == RuleDefinitions.DurationType.Instantaneous ? "Instantaneous" : $"{d.DurationParameter} {d.DurationType}",
+                d.RecurrentEffect == RuleDefinitions.RecurrentEffect.No ? string.Empty : d.RecurrentEffect.ToString(),
+                d.HasSavingThrow ? d.SavingThrowAbility : string.Empty,
+                d.HasSavingThrow ? d.FixedSavingThrowDifficultyClass.ToString(CultureInfo.InvariantCulture) : string.Empty,
+                damage, conditions, proxy,
+                d.HasFormOfType(EffectForm.EffectFormType.Topology) ? "yes" : string.Empty,
+                other, Animations(d.EffectParticleParameters),
+                Description(t.GuiPresentation)
+            });
+        }
+
+        Write(path, rows);
+        return all.Count;
+    }
+
+    private static string Animations(EffectParticleParameters p)
+    {
+        if (p == null)
+        {
+            return string.Empty;
+        }
+
+        var has = new List<string>();
+
+        void Check(string label, Func<UnityEngine.GameObject> get)
+        {
+            try
+            {
+                if (get() != null)
+                {
+                    has.Add(label);
+                }
+            }
+            catch
+            {
+                has.Add(label + "(error)");
+            }
+        }
+
+        Check("caster", () => p.CasterParticle);
+        Check("casterSelf", () => p.CasterSelfParticle);
+        Check("effect", () => p.EffectParticle);
+        Check("zone", () => p.ZoneParticle);
+        Check("beforeImpact", () => p.BeforeImpactParticle);
+        Check("impact", () => p.ImpactParticle);
+        Check("target", () => p.TargetParticle);
+        Check("cellStart", () => p.ActiveEffectCellStartParticle);
+        Check("cell", () => p.ActiveEffectCellParticle);
+        Check("surfaceStart", () => p.ActiveEffectSurfaceStartParticle);
+        return string.Join(", ", has);
+    }
+
+    // Dungeon Maker objects that are traps (names / titles mentioning a trap), for reference.
+    private static int ExportTrapObjects(string path)
+    {
+        var all = DatabaseRepository.GetDatabase<GadgetBlueprint>()
+            .Where(g => g != null && (g.Name.IndexOf("trap", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                      Title(g.GuiPresentation, g.Name).IndexOf("trap", StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
+
+        var rows = new List<string[]> { new[] { "Name", "Title", "Content pack", "Description" } };
+
+        foreach (var g in all.OrderBy(g => Title(g.GuiPresentation, g.Name), StringComparer.OrdinalIgnoreCase))
+        {
+            rows.Add(new[] { g.Name, Title(g.GuiPresentation, g.Name), g.ContentPack.ToString(), Description(g.GuiPresentation) });
         }
 
         Write(path, rows);

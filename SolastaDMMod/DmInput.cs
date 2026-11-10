@@ -56,11 +56,14 @@ internal static class DmInputRightClickPatch
 }
 
 // The mouse wheel zooms the camera through View.OnPointerZoom. While the mouse is over the
-// spawn menu, skip that so the wheel only scrolls the monster list.
+// spawn menu, skip that so the wheel only scrolls the monster list. Also skipped while the mouse is
+// outside the game's window (Pyrae, 2026-11-09: scrolling another program on a side monitor zoomed
+// the game - the game zooms on any wheel turn it is told about, wherever the mouse is).
 [HarmonyPatch(typeof(View), "OnPointerZoom")]
 internal static class DmInputScrollPatch
 {
-    private static bool Prefix() => !DmSpawnMenu.IsMouseOverMenu() && !DmToolbar.IsMouseOver();
+    private static bool Prefix() =>
+        !DmSpawnMenu.IsMouseOverMenu() && !DmToolbar.IsMouseOver() && !DmMonitor.MouseOnMonitor && DmMonitor.MouseInGameWindow;
 }
 
 // Pressing and dragging the left button starts the game's selection box. While the spawn menu is
@@ -69,11 +72,11 @@ internal static class DmInputScrollPatch
 [HarmonyPatch(typeof(CursorManager), nameof(CursorManager.OnArmMainPointer))]
 internal static class DmInputMainPressPatch
 {
-    private static bool Prefix() => !(DmSpawnMenu.IsOpen || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmControl.IsTargeting || DmItems.IsTargeting || DmTurns.IsTargeting || DmHide.IsTargeting || DmSideline.IsTargeting || DmToolbar.IsMouseOver());
+    private static bool Prefix() => !(DmSpawnMenu.CoversMap || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmControl.IsTargeting || DmItems.IsTargeting || DmTurns.IsTargeting || DmHide.IsTargeting || DmSideline.IsTargeting || DmToolbar.IsMouseOver());
 }
 
 [HarmonyPatch(typeof(CursorManager), nameof(CursorManager.OnDragMainPointer))]
 internal static class DmInputMainDragPatch
 {
-    private static bool Prefix() => !(DmSpawnMenu.IsOpen || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmControl.IsTargeting || DmItems.IsTargeting || DmTurns.IsTargeting || DmHide.IsTargeting || DmSideline.IsTargeting || DmToolbar.IsMouseOver());
+    private static bool Prefix() => !(DmSpawnMenu.CoversMap || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmControl.IsTargeting || DmItems.IsTargeting || DmTurns.IsTargeting || DmHide.IsTargeting || DmSideline.IsTargeting || DmToolbar.IsMouseOver());
 }

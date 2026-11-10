@@ -28,6 +28,48 @@ internal static class DmWipe
 
     internal static bool Pending { get; private set; }
 
+    private static int _deadAtLastNotice = -1;
+
+    private static int DeadCount()
+    {
+        var party = ServiceRepository.GetService<IGameLocationCharacterService>()?.PartyCharacters;
+        var n = 0;
+
+        if (party != null)
+        {
+            foreach (var c in party)
+            {
+                if (c?.RulesetCharacter is { IsDead: true })
+                {
+                    n++;
+                }
+            }
+        }
+
+        return n;
+    }
+
+    private static bool SomeoneStillStanding(out string names)
+    {
+        names = string.Empty;
+        var party = ServiceRepository.GetService<IGameLocationCharacterService>()?.PartyCharacters;
+
+        if (party == null)
+        {
+            return false;
+        }
+
+        foreach (var c in party)
+        {
+            if (c?.RulesetCharacter != null && !c.RulesetCharacter.IsDeadOrDyingOrUnconscious)
+            {
+                names += (names.Length > 0 ? ", " : string.Empty) + c.Name;
+            }
+        }
+
+        return names.Length > 0;
+    }
+
     // --- Every PC: called by the patch below when the game asks for the defeat screen ---------
 
     // Returns true to let the defeat through, false to hold it.
@@ -43,6 +85,34 @@ internal static class DmWipe
         {
             return false;
         }
+
+        // Solasta also ends the game when ONE hero dies and nobody can revive them. Pyrae
+        // (2026-11-08): only the whole party down is a wipe. While anyone in the party is still
+        // conscious, drop the defeat (the dead hero stays dead; the DM can raise them with a DM
+        // spell). Scripted defeats (map gadgets, with a message) still count. Party state is the
+        // same on every PC (lockstep), so every PC decides the same.
+        var scriptedDefeat = parameters is { Length: > 0 } && parameters[0] is string msg && !string.IsNullOrEmpty(msg);
+
+        if (!scriptedDefeat && SomeoneStillStanding(out var standing))
+        {
+            // The game asks again every frame in combat: tell the DM once per new death.
+            var dead = DeadCount();
+
+            if (dead != _deadAtLastNotice)
+            {
+                _deadAtLastNotice = dead;
+                Main.Log($"Defeat dropped - not a party wipe ({standing} still standing)");
+
+                if (DmNetwork.IsHost)
+                {
+                    DmOverlay.Show("A hero died - not a party wipe, the others are still standing. (Raise them with a DM spell if you like.)");
+                }
+            }
+
+            return false;
+        }
+
+        _deadAtLastNotice = -1;
 
         Pending = true;
         _decisionSent = false;

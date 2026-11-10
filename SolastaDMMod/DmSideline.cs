@@ -224,7 +224,7 @@ internal static class DmSideline
 
         _placing = character;
         _clickReady = false;
-        DmSpawnMenu.Close();
+        DmSpawnMenu.CloseForMap();
         DmOverlay.Show($"Click where {character.Name} should appear (right-click or Esc cancels).");
     }
 

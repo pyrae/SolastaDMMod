@@ -46,6 +46,15 @@ internal static class DmTooltip
         _pending = null;
     }
 
+    // A row / fragment drawn with GUI (not GUILayout) that already knows it is under the mouse.
+    internal static void Set(string text)
+    {
+        if (Event.current.type == EventType.Repaint && !string.IsNullOrEmpty(text))
+        {
+            _text = text;
+        }
+    }
+
     // End of DmOverlay.OnGUI.
     internal static void Draw()
     {
@@ -71,14 +80,14 @@ internal static class DmTooltip
         var x = mouse.x + 24f;
         var y = mouse.y + 18f;
 
-        if (x + width > Screen.width - 8f)
+        if (x + width > DmMonitor.UiWidth - 8f)
         {
             x = mouse.x - width - 16f;
         }
 
-        if (y + height > Screen.height - 8f)
+        if (y + height > DmMonitor.UiHeight - 8f)
         {
-            y = Mathf.Max(8f, Screen.height - height - 8f);
+            y = Mathf.Max(8f, DmMonitor.UiHeight - height - 8f);
         }
 
         var rect = new Rect(x, y, width, height);

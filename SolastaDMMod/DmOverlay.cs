@@ -44,6 +44,8 @@ internal sealed class DmOverlay : MonoBehaviour
         DmTurns.Update();
         DmSession.Update();
         DmFog.Update();
+        DmMonitor.Update();
+        DmLog.Update();
         DmHide.Update();
         DmSideline.Update();
         DmSettings.Update();
@@ -62,6 +64,13 @@ internal sealed class DmOverlay : MonoBehaviour
         if (!ctrl || !shift)
         {
             return;
+        }
+
+        // Ctrl + Shift + X: export the monster / spell / item / trap lists (any game, single player
+        // too). Was E for one build - E turns the camera (Pyrae, 2026-11-09).
+        if (Input.GetKeyDown(KeyCode.X))
+        {
+            DmExport.Export();
         }
 
         // Ctrl + Shift + L: diagnostic screen report into the mod log (any PC)
@@ -85,28 +94,16 @@ internal sealed class DmOverlay : MonoBehaviour
 
     private void OnGUI()
     {
-        // The toolbar is drawn on top of the menu, but the menu sees mouse events first: while the
-        // mouse is over the toolbar, hide them from the menu so a toolbar click doesn't also press
-        // the menu tab underneath (Pyrae, 2026-11-07).
-        var e = Event.current;
-        var hideFromMenu = (e.isMouse || e.type == EventType.ScrollWheel) && DmToolbar.IsMouseOver();
-        DmTooltip.Begin();
-        var eventType = e.type;
-
-        if (hideFromMenu)
-        {
-            e.type = EventType.Ignore;
-        }
-
+        // Map things - always on the main screen.
         DmFog.OnGUI();          // "unseen" tags - under everything else
-        DmSpawnMenu.OnGUI();
+        DmSpawnMenu.DrawMarks();
 
-        if (hideFromMenu)
+        // The DM menu and toolbar: here, unless they are on the DM's second monitor (drawn last).
+        if (!DmMonitor.UiOnMonitor)
         {
-            e.type = eventType;
+            DrawDmUi();
         }
 
-        DmToolbar.OnGUI();
         DmSpellTool.OnGUI();
         DmTeleport.OnGUI();
         DmControl.OnGUI();
@@ -128,8 +125,46 @@ internal sealed class DmOverlay : MonoBehaviour
 
         DmZoom.OnGUI();
 
-        // Hover description of a spell / monster list row - drawn last, on top of everything.
-        DmTooltip.Draw();
+        if (DmMonitor.UiOnMonitor)
+        {
+            DmMonitor.DrawUi(() =>
+            {
+                DrawDmUi();
+                DmTooltip.Draw();
+            });
+        }
+        else
+        {
+            // Hover description of a spell / monster list row - drawn last, on top of everything.
+            DmTooltip.Draw();
+        }
+    }
+
+    // DM menu, toolbar and (second monitor only) the combat log copy.
+    private static void DrawDmUi()
+    {
+        // The toolbar and log are drawn on top of the menu, but the menu sees mouse events first:
+        // while the mouse is over one of them, hide mouse events from the menu so a click doesn't also
+        // press the menu underneath (Pyrae, 2026-11-07).
+        var e = Event.current;
+        var hideFromMenu = (e.isMouse || e.type == EventType.ScrollWheel) && (DmToolbar.IsMouseOver() || DmLog.IsMouseOver());
+        DmTooltip.Begin();
+        var eventType = e.type;
+
+        if (hideFromMenu)
+        {
+            e.type = EventType.Ignore;
+        }
+
+        DmSpawnMenu.OnGUI();
+
+        if (hideFromMenu)
+        {
+            e.type = eventType;
+        }
+
+        DmLog.OnGUI();
+        DmToolbar.OnGUI();
     }
 
     // Box and text drawn separately, each with its own size and opacity. The box grows taller if

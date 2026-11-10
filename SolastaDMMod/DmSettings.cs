@@ -188,6 +188,8 @@ internal static class DmSettings
             : "  Makes the whole current map unexplored again, for everyone.", labelStyle);
         GUILayout.FlexibleSpace();
         GUILayout.EndHorizontal();
+
+        DmMonitor.DrawSettings(labelStyle, buttonStyle);
     }
 
     // Returns true if anything changed.
