@@ -7,7 +7,7 @@ namespace SolastaDMMod;
 // "End turn" (the current character's) and "Skip turn" (click a character: its next turn is skipped).
 // Drag the top strip to move it; drag the corner grip to resize it (the buttons grow with it).
 // Position and size are remembered between sessions (Unity PlayerPrefs on this PC).
-// The Ctrl+Shift hotkeys still work as a backup.
+// Ctrl+Shift+U (DM menu) and Ctrl+Shift+H (pause) still work as a backup.
 internal static class DmToolbar
 {
     private const float TitleHeight = 20f;

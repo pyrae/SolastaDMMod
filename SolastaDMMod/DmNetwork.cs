@@ -23,7 +23,7 @@ internal sealed class DmNetwork : IOnEventCallback
 
     internal enum DmCommand
     {
-        Ping = 1,
+        // 1 was Ping (a network test from the start of the project; removed v0.20.3) - not reused.
         SpawnMonster = 2,
         SetPause = 3,
         SetSidelined = 4,
@@ -50,7 +50,6 @@ internal sealed class DmNetwork : IOnEventCallback
 
     private static readonly DmNetwork Instance = new();
     private static bool _registered;
-    private static int _pingCounter;
 
     internal static void Register()
     {
@@ -72,12 +71,6 @@ internal sealed class DmNetwork : IOnEventCallback
     internal static bool IsHost => DmSession.IsDmPc;
 
     // --- Sending ---------------------------------------------------------
-
-    internal static void SendPing()
-    {
-        _pingCounter++;
-        Send(DmCommand.Ping, _pingCounter);
-    }
 
     // Broadcasts a command to every PC (including this one). Returns false if not sent.
     internal static bool Send(DmCommand command, params object[] args)
@@ -143,7 +136,6 @@ internal sealed class DmNetwork : IOnEventCallback
 
             IEnumerator work = command switch
             {
-                DmCommand.Ping => PingAsync(net, tick, sender, (int)data[3]),
                 DmCommand.SpawnMonster => DmSpawn.SpawnAsync(
                     sender, (string)data[3], (int[])data[4], (long)data[5],
                     (DmSpawn.SurpriseMode)(int)data[6], (int)data[7], (bool)data[8], data.Length > 9 && (bool)data[9]),
@@ -167,8 +159,7 @@ internal sealed class DmNetwork : IOnEventCallback
                 DmCommand.InitiativeMove => DmTurns.MoveAsync(sender, (string)data[3], (int)data[4]),
                 DmCommand.SetHidden => DmHide.SetHiddenAsync(sender, (string)data[3], (bool)data[4]),
                 DmCommand.ResetFog => DmFogReset.ResetAsync(sender),
-                DmCommand.CastTrap => DmTraps.FireAsync(sender, (string)data[3], (int)data[4], (int)data[5], (string[])data[6], (int[])data[7],
-                    (bool)data[8]),
+                DmCommand.CastTrap => DmTraps.FireAsync(sender, (string)data[3], (int)data[4], (int)data[5], (string[])data[6], (int[])data[7]),
                 DmCommand.CastAs => DmCastAs.CastAsync(sender, (string)data[3], (string)data[4], (int)data[5], (int)data[6], (int)data[7],
                     (string[])data[8], (int[])data[9]),
                 _ => null
@@ -186,18 +177,5 @@ internal sealed class DmNetwork : IOnEventCallback
         {
             Main.Log($"Error handling DM command {command}: " + ex);
         }
-    }
-
-    // --- Commands (run by the game at the scheduled tick on every PC) -----
-
-    private static IEnumerator PingAsync(NetworkingManager net, long tick, string sender, int number)
-    {
-        var ranAt = net.Tick.LocalTick;
-        var text = $"DM ping #{number} from {sender}: scheduled tick {tick}, ran at tick {ranAt}";
-
-        Main.Log(text);
-        DmOverlay.Show(text);
-
-        yield break;
     }
 }

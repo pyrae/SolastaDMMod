@@ -23,8 +23,6 @@ internal static class DmZoom
 
     private static bool Active => DmNetwork.IsHost && Gui.GameLocation != null;
 
-    internal static float Factor => _current;
-
     // Wheel (CameraModeManual.OnPointerScroll; delta > 0 = in). Returns false when we used it.
     internal static bool Scroll(CameraModeManual mode, float delta)
     {

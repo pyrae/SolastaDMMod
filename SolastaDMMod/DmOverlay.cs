@@ -2,7 +2,8 @@ using UnityEngine;
 
 namespace SolastaDMMod;
 
-// Watches the DM hotkey and shows a short message at the top of the screen.
+// Runs the DM tools every frame, watches the DM hotkeys (Ctrl+Shift+H pause, Ctrl+Shift+U DM menu -
+// backups for the toolbar buttons) and shows a short message at the top of the screen.
 internal sealed class DmOverlay : MonoBehaviour
 {
     private const float ShowSeconds = 8f;
@@ -35,6 +36,7 @@ internal sealed class DmOverlay : MonoBehaviour
             DmSurprise.ResetLocal();
         }
 
+        DmKeys.Update();   // first: notes an Esc meant for the DM tools before they cancel
         DmSpawnMenu.Update();
         DmToolbar.Update();
         DmSpellTool.Update();
@@ -66,19 +68,13 @@ internal sealed class DmOverlay : MonoBehaviour
             return;
         }
 
-        // Ctrl + Shift + L: diagnostic screen report into the mod log (any PC)
-        if (Input.GetKeyDown(KeyCode.L))
-        {
-            DmDiagnostics.Report("Ctrl+Shift+L");
-        }
-
         // Ctrl + Shift + H: DM pause / unpause (host only)
         if (Input.GetKeyDown(KeyCode.H))
         {
             DmPause.RequestToggle();
         }
 
-        // Ctrl + Shift + U: open / close the DM spawn menu (host only)
+        // Ctrl + Shift + U: open / close the DM menu (host only)
         if (Input.GetKeyDown(KeyCode.U))
         {
             DmSpawnMenu.Toggle();

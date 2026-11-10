@@ -22,7 +22,7 @@ namespace SolastaDMMod;
 // game's way. The DM picks the cast level, the save DC, and whether attack-roll spells auto-hit
 // or roll d20 + a bonus against each target's AC.
 //
-// Targets: single-target spells - click characters on the map or tick them in the list.
+// Targets: single-target spells - click characters on the map (right-click casts).
 // Spells with several darts or rays (Magic Missile, Scorching Ray, Eldritch Blast - v0.20.2, Pyrae
 // 2026-11-09) work the game's way: each click is one dart, the same creature can take several,
 // Shift+click takes one off; it goes off by itself once every dart is placed (right-click: early).
@@ -1494,7 +1494,7 @@ internal static class DmSpellTool
     }
 
     // A line in the game's own combat log (every PC writes it, so everyone sees it).
-    internal static void ConsoleLine(string text)
+    private static void ConsoleLine(string text)
     {
         try
         {

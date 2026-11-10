@@ -11,10 +11,36 @@ namespace SolastaDMMod;
 // -> OnCommandJustActivated on several managers), so switching off its action map alone doesn't stop
 // them. While a DM menu text box has the keyboard, every one of those handlers is skipped (the game
 // then drops the command), and the debug overlay can't be toggled.
+//
+// Esc (Pyrae, 2026-11-09): while a DM tool is waiting for map clicks (casting, a trap, placing
+// monsters, teleport, control, hide, items, returning a hero, turn picks) or the DM menu has the
+// screen, Esc cancels / closes that only - the game's own Esc (its main menu) is held back for that
+// press. The next Esc opens the game's menu as usual.
 internal static class DmKeys
 {
     // A DM menu text box has the keyboard (IMGUI keyboard focus while the menu is open).
     internal static bool Typing => DmSpawnMenu.IsOpen && GUIUtility.keyboardControl != 0;
+
+    private static int _escFrame = -10;
+
+    // A DM tool or the DM menu would take an Esc pressed now.
+    private static bool WantsEsc =>
+        DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmControl.IsTargeting
+        || DmItems.IsTargeting || DmTurns.IsTargeting || DmHide.IsTargeting || DmSideline.IsTargeting
+        || DmSpawnMenu.CoversMap || (DmSpawnMenu.IsOpen && DmMonitor.MouseOnMonitor);
+
+    // Every frame, before the DM tools handle Esc (they cancel in their own Update).
+    internal static void Update()
+    {
+        if (Input.GetKeyDown(KeyCode.Escape) && WantsEsc)
+        {
+            _escFrame = Time.frameCount;
+        }
+    }
+
+    // This frame's Esc belongs to the DM tools. The game may read its keys before or after our
+    // Update, so both "still busy" and "just cancelled" (this frame or the one before) count.
+    internal static bool EscForDm => Input.GetKeyDown(KeyCode.Escape) && (WantsEsc || Time.frameCount - _escFrame <= 1);
 }
 
 [HarmonyPatch]
@@ -37,7 +63,9 @@ internal static class DmKeysCommandsPatch
         }
     }
 
-    private static bool Prefix() => !DmKeys.Typing;
+    // Skipping every handler drops the command (InputManager dequeues what nobody took).
+    private static bool Prefix(Queue<int> __0) =>
+        !DmKeys.Typing && !(__0 != null && __0.Count > 0 && __0.Peek() == (int)InputCommands.Id.Cancel && DmKeys.EscForDm);
 }
 
 // Held keys (camera W A S D, rotate...) are read through InputManager.IsCommandActive every frame.

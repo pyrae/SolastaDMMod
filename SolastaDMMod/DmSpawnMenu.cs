@@ -8,7 +8,10 @@ using UnityEngine.InputSystem;
 
 namespace SolastaDMMod;
 
-// The DM's spawn menu (host only, Ctrl+Shift+U).
+// The DM menu (host only; toolbar "DM menu" button or Ctrl+Shift+U; always open on the DM's second
+// monitor). Tabs: Spawn monsters | Party | Cast spell | Traps | Teleport | Control | Items | Settings;
+// the other tabs are drawn by their own classes (DmSideline, DmSpellTool, DmTraps, DmTeleport,
+// DmControl, DmItems, DmSettings). This file draws the window and the Spawn monsters tab:
 //   1. Pick a monster from the full alphabetical list (search box + Challenge Rating and Type filters).
 //   2. Choose how many and the surprise setting.
 //   3. Press "Place on map", then click a spot: the group appears there, spread around that spot.
@@ -129,7 +132,7 @@ internal static class DmSpawnMenu
         DisableGameKeys();
     }
 
-    // Opens the menu on a given tab (0 = Spawn monsters, 1 = Party); used by the party wipe.
+    // Opens the menu on a given tab (see the tab constants); used by the party wipe and Items.
     internal static void OpenOnTab(int tab)
     {
         if (_placing)

@@ -22,7 +22,7 @@ public static class Main
         DmSession.Register();
 
         // A small invisible object that lives for the whole game session:
-        // it watches the DM hotkey and draws on-screen messages.
+        // it runs the DM tools, watches the DM hotkeys and draws on-screen messages.
         var host = new GameObject("SolastaDMMod");
         Object.DontDestroyOnLoad(host);
         host.AddComponent<DmOverlay>();

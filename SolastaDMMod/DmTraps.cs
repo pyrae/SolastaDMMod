@@ -20,14 +20,12 @@ namespace SolastaDMMod;
 // cloud object, so none needs a caster.
 //
 // "Traps" tab of the DM menu (its own tab since v0.20.2; was part of Cast spell): pick a trap, the
-// save DC (the trap's own, or the DM's), the damage dice (fewer or more than the trap's own, never
-// below 1 die) and whether the combat log says "<trap> goes off" (off each time a trap is picked);
-// click the spot where it goes off, then the creatures it hits; right-click sets it off (with
-// nobody picked it is just the animation). A synced DM command (CastTrap): every PC plays the
-// trap's animation at the spot and runs the effect on the picked creatures through the game's own
-// trap code, on the same tick.
-// Pyrae, 2026-11-09 (v0.20.2): dice may go down to 1 die, up to +20 as before; the combat-log line
-// is chosen in this tab each time, not in Settings.
+// save DC (the trap's own, or the DM's) and the damage dice (fewer or more than the trap's own,
+// never below 1 die, up to +20); click the spot where it goes off, then the creatures it hits;
+// right-click sets it off (with nobody picked it is just the animation). A synced DM command
+// (CastTrap): every PC plays the trap's animation at the spot and runs the effect on the picked
+// creatures through the game's own trap code, on the same tick. The game's own damage lines in the
+// combat log name the trap (so no extra "goes off" line - Pyrae, 2026-11-09).
 internal static class DmTraps
 {
     private sealed class Entry
@@ -42,7 +40,6 @@ internal static class DmTraps
     private static Entry _selected;
     private static Vector2 _scroll;
     private static int _extraDice;                   // added to (or, below 0, taken off) the first damage's dice
-    private static bool _showInLog;                  // combat-log line "<trap> goes off" - off each time a trap is picked
     private static GUIStyle _rowStyle, _rowSelectedStyle;
 
     // --- Panel (the Traps tab) ----------------------------------------------------------------------
@@ -63,7 +60,6 @@ internal static class DmTraps
             if (GUILayout.Button((entry == _selected ? "► " : "   ") + row, entry == _selected ? _rowSelectedStyle : _rowStyle, GUILayout.Height(26)))
             {
                 _selected = entry;
-                _showInLog = false;
             }
 
             DmTooltip.ForLastRow(entry.Tip);
@@ -104,13 +100,6 @@ internal static class DmTraps
         GUILayout.EndHorizontal();
 
         DmSpellTool.DrawDcRow(labelStyle, buttonStyle, $"Save DC ({_selected.Save})", _selected.OwnDc);
-
-        // Combat log: everyone's log gets "<trap> goes off" (Pyrae, 2026-11-09).
-        GUILayout.BeginHorizontal();
-        _showInLog = GUILayout.Toggle(_showInLog, $"  Show in combat log  (\"{_selected.Title} goes off\")", buttonStyle, GUILayout.Height(30));
-        GUILayout.FlexibleSpace();
-        GUILayout.EndHorizontal();
-        GUILayout.Space(4);
 
         GUILayout.BeginHorizontal();
 
@@ -230,17 +219,16 @@ internal static class DmTraps
             _selected.OwnDc > 0 && DmSpellTool.UseOwnDc ? -1 : DmSpellTool.CurrentDc(),
             _extraDice,
             targets.Select(c => c.RulesetCharacter.Guid.ToString(CultureInfo.InvariantCulture)).ToArray(),
-            new[] { cell.x, cell.y, cell.z },
-            _showInLog);
+            new[] { cell.x, cell.y, cell.z });
     }
 
     // --- Every PC: runs at the scheduled tick -----------------------------------------------------
 
-    internal static IEnumerator FireAsync(string sender, string trapName, int dc, int extraDice, string[] targetIds, int[] spot, bool showInLog)
+    internal static IEnumerator FireAsync(string sender, string trapName, int dc, int extraDice, string[] targetIds, int[] spot)
     {
         try
         {
-            Fire(sender, trapName, dc, extraDice, targetIds, spot, showInLog);
+            Fire(sender, trapName, dc, extraDice, targetIds, spot);
         }
         catch (Exception ex)
         {
@@ -255,7 +243,7 @@ internal static class DmTraps
         yield break;
     }
 
-    private static void Fire(string sender, string trapName, int dc, int extraDice, string[] targetIds, int[] spot, bool showInLog)
+    private static void Fire(string sender, string trapName, int dc, int extraDice, string[] targetIds, int[] spot)
     {
         var trap = DatabaseRepository.GetDatabase<EnvironmentEffectDefinition>().GetElement(trapName, true);
 
@@ -277,12 +265,6 @@ internal static class DmTraps
         var title = TitleOf(trap);
 
         PlayVisual(trap, cell);
-
-        // Every PC writes it to its own combat log, so every player sees it (before the damage lines).
-        if (showInLog)
-        {
-            DmSpellTool.ConsoleLine($"{title} goes off.");
-        }
 
         if (targets.Count > 0)
         {

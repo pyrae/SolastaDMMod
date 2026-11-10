@@ -2,7 +2,7 @@
   "Id": "SolastaDMMod",
   "DisplayName": "Solasta DM Mod",
   "Author": "Pyrae",
-  "Version": "0.20.2",
+  "Version": "0.20.3",
   "ManagerVersion": "0.24.0",
   "Requirements": [ "SolastaUnfinishedBusiness" ],
   "LoadAfter": [ "SolastaUnfinishedBusiness" ],

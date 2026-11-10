@@ -52,15 +52,6 @@ internal static class DmSettings
         }
     }
 
-    internal static DisplaySettings PlayersChoice
-    {
-        get
-        {
-            Load();
-            return _players;
-        }
-    }
-
     private static float _resetFogConfirmUntil;
 
     // --- Panel -----------------------------------------------------------------------------------
