@@ -9,9 +9,10 @@ using UnityEngine.InputSystem;
 namespace SolastaDMMod;
 
 // The DM menu (host only; toolbar "DM menu" button or Ctrl+Shift+U; always open on the DM's second
-// monitor). Tabs: Spawn monsters | Party | Cast spell | Traps | Teleport | Control | Items | Settings;
+// monitor). Tabs: Spawn mobs | Party | Cast spell | Traps | Teleport | Control | Items | Travel | Settings;
 // the other tabs are drawn by their own classes (DmSideline, DmSpellTool, DmTraps, DmTeleport,
-// DmControl, DmItems, DmSettings). This file draws the window and the Spawn monsters tab:
+// DmControl, DmItems, DmSettings, DmTravel). On the campaign map only the Travel tab works (v0.21.0).
+// This file draws the window and the Spawn monsters tab:
 //   1. Pick a monster from the full alphabetical list (search box + Challenge Rating and Type filters).
 //   2. Choose how many and the surprise setting.
 //   3. Press "Place on map", then click a spot: the group appears there, spread around that spot.
@@ -58,14 +59,18 @@ internal static class DmSpawnMenu
     private static GUIStyle _filterStyle;
     private static readonly List<string> ListOptions = new() { "All", "Monsters", "NPCs", "Story & summons" };
     private static readonly List<string> FactionOptions = new() { "All", "Hostile monsters", "Neutral monsters", "Party", "Other (story factions)" };
-    private static int _tab;                     // 0 Spawn monsters, 1 Party, 2 Cast spell, 3 Traps, 4 Teleport, 5 Control, 6 Items, 7 Settings
+    private static int _tab;                     // 0 Spawn mobs, 1 Party, 2 Cast spell, 3 Traps, 4 Teleport, 5 Control, 6 Items, 7 Travel, 8 Settings
     internal const int CastTab = 2;
     internal const int TrapsTab = 3;
     internal const int TeleportTab = 4;
     internal const int ControlTab = 5;
     internal const int ItemsTab = 6;
-    internal const int SettingsTab = 7;
+    internal const int TravelTab = 7;     // Pyrae 11-26: Travel before Settings; Settings always last
+    internal const int SettingsTab = 8;
     private static Vector2 _listScroll;
+    private static float _rowStep = 28f;          // measured row height + spacing (v0.21.2 list drawing)
+    private static float _listViewHeight = 800f;  // visible height of the list
+    private static float _lastRowY = -1f;
     private static Vector2 _dropdownScroll;
     private static Entry _selected;
     private static int _count = 1;
@@ -120,13 +125,23 @@ internal static class DmSpawnMenu
             return;
         }
 
-        if (Gui.GameLocation == null)
+        if (Gui.GameLocation == null && !DmTravel.OnCampaignMap)
         {
-            DmOverlay.Show("DM spawn menu: not on a map.");
+            DmOverlay.Show("DM menu: not on a map or the campaign map.");
             return;
         }
 
         BuildListIfNeeded();
+
+        if (DmTravel.OnCampaignMap)
+        {
+            _tab = TravelTab;   // the only tab that works there
+        }
+        else if (_tab == TravelTab)
+        {
+            _tab = 0;           // back on a map: the map tools
+        }
+
         _open = true;
         _focusSearch = true;
         DisableGameKeys();
@@ -210,9 +225,10 @@ internal static class DmSpawnMenu
         // monitor - the menu can stay open all session, so off only while typing in a text box.
         // Re-checked every frame in case the game switches its keys back on.
         // Second monitor: the menu is always open on a map (no DM menu button there).
-        if (DmMonitor.UiOnMonitor && !_open && Gui.GameLocation != null && DmNetwork.IsHost)
+        if (DmMonitor.UiOnMonitor && !_open && (Gui.GameLocation != null || DmTravel.OnCampaignMap) && DmNetwork.IsHost)
         {
             BuildListIfNeeded();
+            _tab = DmTravel.OnCampaignMap ? TravelTab : _tab == TravelTab ? 0 : _tab;
             _open = true;
         }
 
@@ -806,8 +822,15 @@ internal static class DmSpawnMenu
 
         // Tabs: Spawn monsters | Party | Cast spell | Traps | Teleport | Control | Items | Settings
         // (Traps got its own tab in v0.20.2 - Pyrae, 2026-11-09.)
-        var newTab = GUILayout.Toolbar(_tab, new[] { "Spawn monsters", "Party", "Cast spell", "Traps", "Teleport", "Control", "Items", "Settings" }, _bigButtonStyle,
+        // Travel (v0.21.0) = the campaign map's encounter panel.
+        // Pyrae 11-26: "Spawn mobs" (the old name didn't fit the button); Travel before Settings.
+        var newTab = GUILayout.Toolbar(_tab, new[] { "Spawn mobs", "Party", "Cast spell", "Traps", "Teleport", "Control", "Items", "Travel", "Settings" }, _bigButtonStyle,
             GUILayout.Width(1176), GUILayout.Height(36));
+
+        if (DmTravel.OnCampaignMap)
+        {
+            newTab = TravelTab;   // on the campaign map the map tools can't work
+        }
 
         if (newTab != _tab)
         {
@@ -830,6 +853,35 @@ internal static class DmSpawnMenu
         {
             DmSurprise.DrawPanel(_labelStyle, _bigButtonStyle);
             GUILayout.Space(8);
+        }
+
+        if (_tab == TravelTab)
+        {
+            DmTravel.DrawPanel(_labelStyle, _bigButtonStyle);
+
+            GUILayout.BeginHorizontal();
+            GUILayout.FlexibleSpace();
+
+            if (!DmMonitor.UiOnMonitor && GUILayout.Button("Close", _bigButtonStyle, GUILayout.Width(110), GUILayout.Height(34)))
+            {
+                Close();
+            }
+
+            GUILayout.Space(18);
+            GUILayout.EndHorizontal();
+            GUILayout.EndArea();
+            DrawResizeGrip(e);
+
+            if (DmTravel.PickerShown)
+            {
+                DrawDropdown();
+            }
+            else
+            {
+                _openDropdown = 0;
+            }
+
+            return;
         }
 
         if (_tab is TeleportTab or ControlTab or SettingsTab)
@@ -917,75 +969,16 @@ internal static class DmSpawnMenu
             return;
         }
 
-        // --- Search, then the filters under it (Pyrae, 2026-11-08)
-        GUI.SetNextControlName("DmSpawnSearch");
-        _search = GUILayout.TextField(_search, GUILayout.Height(30), GUILayout.ExpandWidth(true));
-
-        _filterStyle ??= new GUIStyle(GUI.skin.button) { fontSize = 14, padding = new RectOffset(10, 10, 6, 6) };
-        GUILayout.BeginHorizontal();
-        FilterButton(1, $"Challenge: {_crFilter}  ▾", e);
-        FilterButton(2, $"Type: {_typeFilter}  ▾", e);
-        FilterButton(3, $"List: {_listFilter}  ▾", e);
-        FilterButton(4, $"Faction: {_factionFilter}  ▾", e);
-        GUILayout.FlexibleSpace();
-        GUILayout.EndHorizontal();
-
-        if (_focusSearch)
+        // --- Search, filters and the list (shared with the Travel tab's custom monsters, v0.21.1)
+        DrawMonsterList(e, entry => entry == _selected, (entry, clickCount) =>
         {
-            GUI.FocusControl("DmSpawnSearch");
-            _focusSearch = false;
-        }
+            _selected = entry;
 
-        GUILayout.Label($"{_filtered.Count} of {_all.Count} monsters");
-
-        // --- List. While a filter list is open the mouse wheel belongs to it, not to this list.
-        var wheelForDropdown = _openDropdown != 0 && e.type == EventType.ScrollWheel;
-
-        if (wheelForDropdown)
-        {
-            e.type = EventType.Ignore;
-        }
-
-        _listScroll = GUILayout.BeginScrollView(_listScroll, GUILayout.ExpandHeight(true));
-
-        foreach (var entry in _filtered)
-        {
-            var isSelected = entry == _selected;
-            var style = isSelected ? _rowSelectedStyle : _rowStyle;
-
-            GUILayout.BeginHorizontal(style, GUILayout.Height(30));
-            GUILayout.Label((entry.Child ? "      ↳ " : string.Empty) + entry.Title + entry.Note, style, GUILayout.ExpandWidth(true));
-            GUILayout.Label($"CR {entry.CrText}     {entry.Type.ToUpperInvariant()}     AC {entry.Ac}     HP {entry.Hp}",
-                _rowRightStyle, GUILayout.Width(420));
-            GUILayout.EndHorizontal();
-
-            var rowRect = GUILayoutUtility.GetLastRect();
-
-            if (_openDropdown == 0)
+            if (clickCount == 2)
             {
-                DmTooltip.ForLastRow(entry.Tip);
+                StartPlacing(oneAtATime: false);
             }
-
-            if (_openDropdown == 0 && e.type == EventType.MouseDown && e.button == 0 && rowRect.Contains(e.mousePosition))
-            {
-                _selected = entry;
-
-                if (e.clickCount == 2)
-                {
-                    StartPlacing(oneAtATime: false);
-                }
-
-                e.Use();
-            }
-        }
-
-        GUILayout.EndScrollView();
-        DmTooltip.EndList();
-
-        if (wheelForDropdown)
-        {
-            e.type = EventType.ScrollWheel;
-        }
+        });
 
         // --- Bottom: row 1 = selection + how many; row 2 = surprise + buttons
         GUILayout.Space(6);
@@ -1056,6 +1049,160 @@ internal static class DmSpawnMenu
         DrawDropdown();
     }
 
+    // Search box, the four filters and the monster list - the Spawn monsters tab and the Travel tab's
+    // custom monsters (v0.21.1, Pyrae: "the same filters as spawn monster") share it, filters included.
+    private static void DrawMonsterList(Event e, Func<Entry, bool> isSelected, Action<Entry, int> clicked)
+    {
+        BuildListIfNeeded();
+        ApplyFiltersIfNeeded();
+
+        // Search and filters on one line, the same look as Cast spell and Items (v0.21.6, Pyrae 11-26:
+        // the tabs should match; this replaces the search-on-its-own-line layout from 11-08).
+        _filterStyle ??= SmallButtonStyle;
+        GUILayout.BeginHorizontal();
+        GUILayout.Label("Search", _labelStyle, GUILayout.Width(70), GUILayout.Height(30));
+        GUI.SetNextControlName("DmSpawnSearch");
+        _search = GUILayout.TextField(_search, GUILayout.Width(220), GUILayout.Height(30));
+        GUILayout.Space(10);
+        FilterButton(1, $"Challenge: {_crFilter} ▼", e);
+        FilterButton(2, $"Type: {_typeFilter} ▼", e);
+        FilterButton(3, $"List: {_listFilter} ▼", e);
+        FilterButton(4, $"Faction: {_factionFilter} ▼", e);
+        GUILayout.Space(10);
+
+        // Reset: every filter back to All and the search cleared (v0.21.6, Pyrae 11-26).
+        if (GUILayout.Button("Reset", _filterStyle, GUILayout.Height(30)) && _openDropdown == 0)
+        {
+            _crFilter = _typeFilter = _listFilter = _factionFilter = "All";
+            _search = string.Empty;
+            GUIUtility.keyboardControl = 0;
+            _filtersChanged = true;
+            _listScroll = Vector2.zero;
+        }
+
+        GUILayout.FlexibleSpace();
+        GUILayout.EndHorizontal();
+
+        if (_focusSearch)
+        {
+            GUI.FocusControl("DmSpawnSearch");
+            _focusSearch = false;
+        }
+
+        GUILayout.Label($"{_filtered.Count} of {_all.Count} monsters");
+
+        // List. While a filter list is open the mouse wheel belongs to it, not to this list.
+        var wheelForDropdown = _openDropdown != 0 && e.type == EventType.ScrollWheel;
+
+        if (wheelForDropdown)
+        {
+            e.type = EventType.Ignore;
+        }
+
+        _listScroll = GUILayout.BeginScrollView(_listScroll, GUILayout.ExpandHeight(true));
+
+        // v0.21.2 (Pyrae 11-26: frame rate fell to ~25 while this list was open): only the rows in view
+        // are drawn; the rest is empty space of the same height, so scrolling looks the same.
+        var first = Mathf.Clamp((int)(_listScroll.y / _rowStep) - 2, 0, _filtered.Count);
+        var last = Mathf.Clamp(first + (int)(_listViewHeight / _rowStep) + 6, first, _filtered.Count);
+
+        if (first > 0)
+        {
+            GUILayout.Space(first * _rowStep);
+        }
+
+        for (var index = first; index < last; index++)
+        {
+            var entry = _filtered[index];
+
+            // A button row, like Cast spell / Items / Traps (v0.21.6, Pyrae 11-26: the lists should match).
+            var text = (entry.Child ? "      ↳ " : string.Empty) + entry.Title + entry.Note +
+                       $"   |  CR {entry.CrText}  |  {entry.Type}  |  AC {entry.Ac}  |  HP {entry.Hp}";
+            var clickCount = ListRow(text, isSelected(entry), _openDropdown == 0, out var rowRect);
+
+            // Measure the real row step (row + spacing) once, from two neighbouring rows.
+            if (e.type == EventType.Repaint)
+            {
+                if (index == first + 1 && _lastRowY >= 0f && rowRect.y > _lastRowY)
+                {
+                    _rowStep = rowRect.y - _lastRowY;
+                }
+
+                _lastRowY = index == first ? rowRect.y : -1f;
+            }
+
+            if (_openDropdown == 0)
+            {
+                DmTooltip.ForLastRow(entry.Tip);
+            }
+
+            if (clickCount > 0)
+            {
+                clicked(entry, clickCount);
+            }
+        }
+
+        if (last < _filtered.Count)
+        {
+            GUILayout.Space((_filtered.Count - last) * _rowStep);
+        }
+
+        GUILayout.EndScrollView();
+
+        if (e.type == EventType.Repaint)
+        {
+            _listViewHeight = Mathf.Max(200f, GUILayoutUtility.GetLastRect().height);
+        }
+
+        DmTooltip.EndList();
+
+        if (wheelForDropdown)
+        {
+            e.type = EventType.ScrollWheel;
+        }
+    }
+
+    // --- Shared look (v0.21.6, Pyrae 11-26: tabs should match each other) --------------------------
+
+    private static GUIStyle _smallButtonStyle, _listRowStyle, _listRowSelectedStyle;
+
+    // Filter / small buttons: the same values as Cast spell and Items use.
+    internal static GUIStyle SmallButtonStyle =>
+        _smallButtonStyle ??= new GUIStyle(GUI.skin.button) { fontSize = 14, padding = new RectOffset(6, 6, 3, 3) };
+
+    // A list row drawn as a button, like Cast spell / Items / Traps rows ("► " and bold when selected).
+    // Returns the click count of a left click on it (0 if none). Drawn with our own hover answer, so
+    // it follows the DM-UI mouse on the second monitor too.
+    internal static int ListRow(string text, bool selected, bool clickable, out Rect rect)
+    {
+        _listRowStyle ??= new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleLeft, fontSize = 15 };
+        _listRowSelectedStyle ??= new GUIStyle(_listRowStyle) { fontStyle = FontStyle.Bold };
+
+        var style = selected ? _listRowSelectedStyle : _listRowStyle;
+        var content = new GUIContent((selected ? "► " : "   ") + text);
+        rect = GUILayoutUtility.GetRect(content, style, GUILayout.Height(26), GUILayout.ExpandWidth(true));
+        var e = Event.current;
+
+        if (e.type == EventType.Repaint)
+        {
+            style.Draw(rect, content, clickable && !DmMonitor.HoverOff && rect.Contains(e.mousePosition), false, false, false);
+        }
+        else if (clickable && e.type == EventType.MouseDown && e.button == 0 && rect.Contains(e.mousePosition))
+        {
+            var count = e.clickCount;
+            e.Use();
+            return Mathf.Max(1, count);
+        }
+
+        return 0;
+    }
+
+    // Travel tab, custom monsters: the same list and filters; a click adds the monster.
+    internal static void DrawMonsterPicker(Event e, Action<string, string> picked)
+    {
+        DrawMonsterList(e, _ => false, (entry, _) => picked(entry.Name, entry.Title + entry.Note));
+    }
+
     // Resize grip (bottom-right corner): drag to change the window size.
     private static void DrawResizeGrip(Event e)
     {
@@ -1108,8 +1255,8 @@ internal static class DmSpawnMenu
 
     private static void FilterButton(int id, string text, Event e)
     {
-        // No fixed height: the button grows to fit its text (Pyrae: text was taller than the button).
-        if (GUILayout.Button(text, _filterStyle))
+        // The same size as Cast spell's filters (v0.21.6); the small padding keeps the text inside.
+        if (GUILayout.Button(text, _filterStyle, GUILayout.Height(30)))
         {
             _openDropdown = _openDropdown == id ? 0 : id;
             _dropdownScroll = Vector2.zero;
@@ -1139,7 +1286,7 @@ internal static class DmSpawnMenu
         // Under its button (the menu area starts at x + 12, y + title + 8).
         var w = Mathf.Max(_dropdownButtonRect.width, 240f);
         var rect = new Rect(_window.x + 12 + _dropdownButtonRect.x, _window.y + TitleHeight + 8 + _dropdownButtonRect.yMax + 2,
-            w, Mathf.Min(360f, options.Count * 26f + 8));
+            w, Mathf.Min(360f, options.Count * 28f + 8));
 
         GUI.Box(rect, string.Empty);
         GUI.Box(rect, string.Empty);
@@ -1148,7 +1295,7 @@ internal static class DmSpawnMenu
 
         foreach (var option in options)
         {
-            if (GUILayout.Button(option, GUILayout.Height(24)))
+            if (GUILayout.Button(option, SmallButtonStyle, GUILayout.Height(26)))
             {
                 switch (_openDropdown)
                 {

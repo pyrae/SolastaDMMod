@@ -196,11 +196,26 @@ internal static class DmSpellTool
         }
 
         GUILayout.Space(10);
-        var showVariants = GUILayout.Toggle(_showVariants, " Show variants", _smallButtonStyle, GUILayout.Height(30));
+        // Pyrae 11-26: the button says what a click will do ("Hide variants" once they show).
+        var showVariants = GUILayout.Toggle(_showVariants, _showVariants ? " Hide variants" : " Show variants", _smallButtonStyle, GUILayout.Height(30));
 
         if (showVariants != _showVariants)
         {
             _showVariants = showVariants;
+            _filtersChanged = true;
+        }
+
+        // Reset: every filter back to All, variants hidden again, search cleared (v0.21.6, Pyrae 11-26).
+        if (GUILayout.Button("Reset", _smallButtonStyle, GUILayout.Height(30)) && _openFilter < 0)
+        {
+            for (var i = 0; i < FilterValues.Length; i++)
+            {
+                FilterValues[i] = "All";
+            }
+
+            _search = string.Empty;
+            GUIUtility.keyboardControl = 0;
+            _showVariants = false;
             _filtersChanged = true;
         }
 

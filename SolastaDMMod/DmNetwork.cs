@@ -45,7 +45,11 @@ internal sealed class DmNetwork : IOnEventCallback
         SetHidden = 20,
         ResetFog = 21,
         CastTrap = 22,
-        CastAs = 23
+        CastAs = 23,
+        TravelHold = 24,
+        TravelFight = 25,
+        TravelCancel = 26,
+        Vote = 27
     }
 
     private static readonly DmNetwork Instance = new();
@@ -134,6 +138,13 @@ internal sealed class DmNetwork : IOnEventCallback
                 return;
             }
 
+            // Players' votes (v0.21.1) change nothing in the game - counted at once, from any PC.
+            if (command == DmCommand.Vote)
+            {
+                DmVote.OnReceived(photonEvent.Sender, (string)data[3], (string)data[4]);
+                return;
+            }
+
             IEnumerator work = command switch
             {
                 DmCommand.SpawnMonster => DmSpawn.SpawnAsync(
@@ -162,6 +173,10 @@ internal sealed class DmNetwork : IOnEventCallback
                 DmCommand.CastTrap => DmTraps.FireAsync(sender, (string)data[3], (int)data[4], (int)data[5], (string[])data[6], (int[])data[7]),
                 DmCommand.CastAs => DmCastAs.CastAsync(sender, (string)data[3], (string)data[4], (int)data[5], (int)data[6], (int)data[7],
                     (string[])data[8], (int[])data[9]),
+                DmCommand.TravelHold => DmTravel.HoldAsync(sender),
+                DmCommand.TravelFight => DmTravel.FightAsync(sender, (int)data[3], (string)data[4], (string[])data[5], (int[])data[6],
+                    (string)data[7], (int)data[8]),
+                DmCommand.TravelCancel => DmTravel.CancelAsync(sender),
                 _ => null
             };
 

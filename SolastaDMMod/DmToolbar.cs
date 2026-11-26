@@ -6,6 +6,9 @@ namespace SolastaDMMod;
 // clicking them), "Fog" (DM fog view on/off, this screen only) and "Pause" / "Resume" buttons. In combat a second row appears under it:
 // "End turn" (the current character's) and "Skip turn" (click a character: its next turn is skipped).
 // Drag the top strip to move it; drag the corner grip to resize it (the buttons grow with it).
+// Campaign map (v0.21.0): the toolbar shows there too (DM menu = Travel tab; Control, Fog and Pause
+// are greyed - they work on a map only) with a travel row under it: the random-encounter roll switch
+// (the game's own "Disable random encounters" setting) and "Fight now" (DmTravel).
 // Position and size are remembered between sessions (Unity PlayerPrefs on this PC).
 // Ctrl+Shift+U (DM menu) and Ctrl+Shift+H (pause) still work as a backup.
 internal static class DmToolbar
@@ -21,11 +24,17 @@ internal static class DmToolbar
     private static GUIStyle _titleStyle, _buttonStyle, _gripStyle;
 
     private static bool Visible =>
-        DmNetwork.IsMultiplayer && DmNetwork.IsHost && Gui.GameLocation != null;
+        DmNetwork.IsMultiplayer && DmNetwork.IsHost && (Gui.GameLocation != null || DmTravel.OnCampaignMap);
 
     // True while the mouse is over the toolbar (or dragging it): map clicks and zoom are ignored.
     internal static bool IsMouseOver()
     {
+        // The DM's rest-vote panel (DmVote) counts as DM controls too: clicks there stay off the game.
+        if (DmVote.IsMouseOverPanel())
+        {
+            return true;
+        }
+
         if (_dragging || _resizing)
         {
             return true;
@@ -37,7 +46,7 @@ internal static class DmToolbar
         }
 
         var point = DmMonitor.UiMouse;
-        return _rect.Contains(point) || (DmTurns.InBattle && CombatRow.Contains(point));
+        return _rect.Contains(point) || ((DmTurns.InBattle || DmTravel.OnCampaignMap) && CombatRow.Contains(point));
     }
 
     // In combat: a row under the toolbar, as tall as its buttons.
@@ -117,7 +126,11 @@ internal static class DmToolbar
             DmSpawnMenu.Toggle();
         }
 
-        var controlText = DmControl.IsPicking ? $"Done ({DmControl.PickedCount})" : "Control";
+        // Campaign map: the map tools can't work there.
+        var mapTools = Gui.GameLocation != null && !DmTravel.OnCampaignMap;
+        GUI.enabled = mapTools;
+
+        var controlText = !mapTools ? "Control\n(maps only)" : DmControl.IsPicking ? $"Done ({DmControl.PickedCount})" : "Control";
 
         if (GUI.Button(Slot(1), controlText, _buttonStyle))
         {
@@ -131,12 +144,13 @@ internal static class DmToolbar
             }
         }
 
-        if (GUI.Button(Slot(2), DmFog.On ? "DM Fog" : "Fog\nnormal", _buttonStyle))
+        if (GUI.Button(Slot(2), !mapTools ? "Fog\n(maps only)" : DmFog.On ? "DM Fog" : "Fog\nnormal", _buttonStyle))
         {
             DmFog.Toggle();
         }
 
-        var pauseText = !DmPause.IsPaused ? "Pause"
+        var pauseText = !mapTools ? "Pause\n(maps only)"
+            : !DmPause.IsPaused ? "Pause"
             : DmWipe.Pending ? "Resume\n= Game over"
             : DmSurprise.Pending ? "Resume\n= game decides"
             : "Resume";
@@ -146,9 +160,15 @@ internal static class DmToolbar
             DmPause.RequestToggle();
         }
 
+        GUI.enabled = true;
+
         if (DmTurns.InBattle)
         {
             DrawCombatRow();
+        }
+        else if (DmTravel.OnCampaignMap)
+        {
+            DrawTravelRow();
         }
 
         // Resize grip, bottom-right corner.
@@ -193,6 +213,32 @@ internal static class DmToolbar
                 DmTurns.StartPicking();
             }
         }
+    }
+
+    // Campaign map: random-encounter roll switch + Fight now (DmTravel).
+    private static void DrawTravelRow()
+    {
+        var row = CombatRow;
+
+        GUI.Box(row, string.Empty);
+        GUI.Box(row, string.Empty);
+
+        var area = new Rect(row.x + 6, row.y + 4, row.width - 12, row.height - 8);
+        var half = (area.width - 6) / 2f;
+
+        if (GUI.Button(new Rect(area.x, area.y, half, area.height), DmTravel.RollsOff ? "Random encounters\nOFF" : "Random encounters\nrolling", _buttonStyle))
+        {
+            DmTravel.ToggleRolls();
+        }
+
+        GUI.enabled = DmTravel.CanFightNow;
+
+        if (GUI.Button(new Rect(area.x + half + 6, area.y, half, area.height), DmTravel.Pending ? "Encounter\nwaiting" : "Fight now", _buttonStyle))
+        {
+            DmTravel.RequestFightNow();
+        }
+
+        GUI.enabled = true;
     }
 
     private static void KeepOnScreen()

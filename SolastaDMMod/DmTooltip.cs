@@ -26,7 +26,7 @@ internal static class DmTooltip
     {
         var e = Event.current;
 
-        if (e.type == EventType.Repaint && !string.IsNullOrEmpty(text) && GUILayoutUtility.GetLastRect().Contains(e.mousePosition))
+        if (e.type == EventType.Repaint && !DmMonitor.HoverOff && !string.IsNullOrEmpty(text) && GUILayoutUtility.GetLastRect().Contains(e.mousePosition))
         {
             _pending = text;
         }
@@ -38,7 +38,7 @@ internal static class DmTooltip
     {
         var e = Event.current;
 
-        if (e.type == EventType.Repaint && _pending != null && GUILayoutUtility.GetLastRect().Contains(e.mousePosition))
+        if (e.type == EventType.Repaint && !DmMonitor.HoverOff && _pending != null && GUILayoutUtility.GetLastRect().Contains(e.mousePosition))
         {
             _text = _pending;
         }
@@ -49,7 +49,8 @@ internal static class DmTooltip
     // A row / fragment drawn with GUI (not GUILayout) that already knows it is under the mouse.
     internal static void Set(string text)
     {
-        if (Event.current.type == EventType.Repaint && !string.IsNullOrEmpty(text))
+        // v0.21.10: no hover text on monitor 2 while the mouse is on the game screen (ghost hover).
+        if (Event.current.type == EventType.Repaint && !DmMonitor.HoverOff && !string.IsNullOrEmpty(text))
         {
             _text = text;
         }
@@ -58,7 +59,7 @@ internal static class DmTooltip
     // End of DmOverlay.OnGUI.
     internal static void Draw()
     {
-        if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(_text))
+        if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(_text) || DmMonitor.HoverOff)
         {
             return;
         }

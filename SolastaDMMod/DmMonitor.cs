@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
@@ -275,6 +276,7 @@ internal static class DmMonitor
         var display = Display.displays[_display];
         _mouseOn = (int)relative.z == _display;
 
+
         var previous = _mouse;
         var point = new Vector2(relative.x * _texture.width / Mathf.Max(1, display.systemWidth),
             _texture.height - relative.y * _texture.height / Mathf.Max(1, display.systemHeight));
@@ -498,6 +500,13 @@ internal static class DmMonitor
         }
     }
 
+    // True while the DM UI is being drawn into the second monitor's picture.
+    internal static bool Rendering;
+
+    // Monitor 2's picture is being drawn while the mouse is not on monitor 2: nothing may look
+    // hovered and no hover text shows (v0.21.10 ghost hover fix; confirmed by Pyrae's test and the log 11-26).
+    internal static bool HoverOff => Rendering && !_mouseOn;
+
     private static void Render(Action draw, Event real)
     {
         var previous = RenderTexture.active;
@@ -509,7 +518,15 @@ internal static class DmMonitor
             GL.PushMatrix();
             GL.LoadPixelMatrix(0, _texture.width, _texture.height, 0);
             GL.Clear(true, true, Background);
-            real.mousePosition = _mouse;
+            // Ghost hover (Pyrae 11-26) - a cause found with the v0.21.7-v0.21.9 logs: inside the
+            // menu's areas and scrolling lists Unity takes the mouse from its own record of it, which
+            // is always the real mouse in the pixels of whichever monitor it is on, and which no event
+            // of ours changes. With the mouse on monitor 2 that record is right; with it on the game
+            // screen, monitor 2's picture hovered at the game-screen pixels. So while the mouse is off
+            // monitor 2 the picture is drawn with no hover at all (DmMonitorHoverOffPatch, DmTooltip).
+            var ghostFree = new Event(real) { mousePosition = _mouse };
+            Event.current = ghostFree;
+            Rendering = true;
             draw();
         }
         catch (Exception ex)
@@ -518,9 +535,57 @@ internal static class DmMonitor
         }
         finally
         {
+            Rendering = false;
+            Event.current = real;
             real.mousePosition = saved;
             GL.PopMatrix();
             RenderTexture.active = previous;
+        }
+    }
+}
+
+// Ghost hover fix (v0.21.10): while monitor 2's picture is drawn with the mouse off monitor 2, every
+// control is drawn as not hovered. Unity's own hover check (for controls with an ID, in native code)
+// would use the mouse's game-screen pixels (see DmMonitor.Render), so the draw goes through Unity's
+// other native call, which takes the hover answer from us. With the mouse on monitor 2 nothing changes.
+[HarmonyPatch]
+internal static class DmMonitorHoverOffPatch
+{
+    private static Action<GUIStyle, Rect, GUIContent, bool, bool, bool, bool> _drawWithHover;
+
+    private static IEnumerable<MethodBase> TargetMethods()
+    {
+        var internalDraw = AccessTools.Method(typeof(GUIStyle), "Internal_Draw",
+            new[] { typeof(Rect), typeof(GUIContent), typeof(bool), typeof(bool), typeof(bool), typeof(bool) });
+        var draw = AccessTools.Method(typeof(GUIStyle), "Draw",
+            new[] { typeof(Rect), typeof(GUIContent), typeof(int), typeof(bool), typeof(bool), typeof(bool), typeof(bool) });
+
+        if (internalDraw == null || draw == null)
+        {
+            Main.Log("Second monitor: Unity's GUIStyle.Draw not found - hover may show where the mouse is on the game screen");
+            yield break;
+        }
+
+        _drawWithHover = AccessTools.MethodDelegate<Action<GUIStyle, Rect, GUIContent, bool, bool, bool, bool>>(internalDraw);
+        yield return draw;
+    }
+
+    private static bool Prefix(GUIStyle __instance, Rect position, GUIContent content, int controlId, bool isActive,
+        bool on, bool hasKeyboardFocus)
+    {
+        if (!DmMonitor.HoverOff || _drawWithHover == null)
+        {
+            return true;
+        }
+
+        try
+        {
+            _drawWithHover(__instance, position, content, false, isActive, on, hasKeyboardFocus);
+            return false;
+        }
+        catch
+        {
+            return true;
         }
     }
 }

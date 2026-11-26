@@ -13,6 +13,7 @@ internal sealed class DmOverlay : MonoBehaviour
     private GUIStyle _textStyle;
 
     private static DisplaySettings? _preview;     // "Preview here" in Settings: show with the players' look
+    private static bool _wasOnLocation;           // to close the DM menu once when leaving a map
 
     internal static void Show(string message) => Show(message, null);
 
@@ -27,14 +28,27 @@ internal sealed class DmOverlay : MonoBehaviour
     {
         DmPause.UpdateCursorReset();
 
-        // Leaving a map clears any pause (held commands belong to the old map).
-        if (Gui.GameLocation == null)
+        // Leaving a map clears any pause (held commands belong to the old map). The DM menu closes
+        // once on leaving; on the campaign map it may be opened again for the Travel tab (v0.21.0).
+        var onLocation = Gui.GameLocation != null;
+
+        if (!onLocation)
         {
             DmPause.ResetLocal();
-            DmSpawnMenu.ResetLocal();
             DmWipe.ResetLocal();
             DmSurprise.ResetLocal();
+
+            if (_wasOnLocation)
+            {
+                DmSpawnMenu.ResetLocal();
+            }
         }
+        else if (!_wasOnLocation)
+        {
+            DmSpawnMenu.ResetLocal();   // arriving on a map (e.g. a travel fight): menu starts fresh
+        }
+
+        _wasOnLocation = onLocation;
 
         DmKeys.Update();   // first: notes an Esc meant for the DM tools before they cancel
         DmSpawnMenu.Update();
@@ -52,6 +66,8 @@ internal sealed class DmOverlay : MonoBehaviour
         DmSideline.Update();
         DmSettings.Update();
         DmSurprise.Update();
+        DmTravel.Update();
+        DmVote.Update();
         DmCamera.Update();
 
         // Esc cancels placing monsters (the menu itself handles Esc while open).
@@ -111,8 +127,14 @@ internal sealed class DmOverlay : MonoBehaviour
         {
             DrawBox(DmWipe.Pending ? "PARTY WIPE - DM DECIDING" : DmSurprise.Pending ? "MONSTERS SPOTTED - DM DECIDING" : "PAUSED BY DM", 30f, 520f, 56f, settings, y, bold: true);
         }
+        else if (DmTravel.Pending)
+        {
+            // Campaign map: a travel encounter waits for the DM (every PC; Pyrae 2026-11-25: DM-cue format).
+            DrawBox("ENCOUNTER - DM", 30f, 520f, 56f, settings, y, bold: true);
+        }
 
         DmZoom.OnGUI();
+        DmVote.OnGUI();   // vote counts on the game's own choices (every PC, main screen)
 
         if (DmMonitor.UiOnMonitor)
         {

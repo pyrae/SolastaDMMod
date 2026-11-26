@@ -39,6 +39,7 @@ internal static class DmItems
     private static List<Entry> _filtered = new();
     private static readonly string[] FilterNames = { "Category", "Rarity", "Magic", "List" };
     private static readonly string[] FilterValues = { "All", "All", "All", "Dungeon Maker + campaign" };
+    private static readonly string[] FilterDefaults = { "All", "All", "All", "Dungeon Maker + campaign" };
     private static readonly Dictionary<string, List<string>> FilterOptions = new();
     private static int _openFilter = -1;
     private static Rect _filterButtonRect;
@@ -134,6 +135,23 @@ internal static class DmItems
             {
                 _filterButtonRect = GUILayoutUtility.GetLastRect();
             }
+        }
+
+        GUILayout.Space(10);
+
+        // Reset, like Spawn mobs and Cast spell (v0.21.6, Pyrae 11-26: the tabs should match): every
+        // filter back to its starting value, search cleared.
+        if (GUILayout.Button("Reset", _smallButtonStyle, GUILayout.Height(30)) && _openFilter < 0)
+        {
+            for (var i = 0; i < FilterValues.Length; i++)
+            {
+                FilterValues[i] = FilterDefaults[i];
+            }
+
+            _search = string.Empty;
+            GUIUtility.keyboardControl = 0;
+            _filtersChanged = true;
+            _listScroll = Vector2.zero;
         }
 
         GUILayout.FlexibleSpace();
