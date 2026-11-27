@@ -9,7 +9,7 @@ using UnityEngine.InputSystem;
 namespace SolastaDMMod;
 
 // The DM menu (host only; toolbar "DM menu" button or Ctrl+Shift+U; always open on the DM's second
-// monitor). Tabs: Spawn mobs | Party | Cast spell | Traps | Teleport | Control | Items | Travel | Settings;
+// monitor). Tabs: Spawn mobs | Party | Cast spell | Traps | Teleport | Control | Items | Rolls | Travel | Settings;
 // the other tabs are drawn by their own classes (DmSideline, DmSpellTool, DmTraps, DmTeleport,
 // DmControl, DmItems, DmSettings, DmTravel). On the campaign map only the Travel tab works (v0.21.0).
 // This file draws the window and the Spawn monsters tab:
@@ -59,14 +59,15 @@ internal static class DmSpawnMenu
     private static GUIStyle _filterStyle;
     private static readonly List<string> ListOptions = new() { "All", "Monsters", "NPCs", "Story & summons" };
     private static readonly List<string> FactionOptions = new() { "All", "Hostile monsters", "Neutral monsters", "Party", "Other (story factions)" };
-    private static int _tab;                     // 0 Spawn mobs, 1 Party, 2 Cast spell, 3 Traps, 4 Teleport, 5 Control, 6 Items, 7 Travel, 8 Settings
+    private static int _tab;                     // 0 Spawn mobs, 1 Party, 2 Cast spell, 3 Traps, 4 Teleport, 5 Control, 6 Items, 7 Rolls, 8 Travel, 9 Settings
     internal const int CastTab = 2;
     internal const int TrapsTab = 3;
     internal const int TeleportTab = 4;
     internal const int ControlTab = 5;
     internal const int ItemsTab = 6;
-    internal const int TravelTab = 7;     // Pyrae 11-26: Travel before Settings; Settings always last
-    internal const int SettingsTab = 8;
+    internal const int RollsTab = 7;      // v0.22.0 rolls for the player characters (DmRolls)
+    internal const int TravelTab = 8;     // Pyrae 11-26: Travel before Settings; Settings always last
+    internal const int SettingsTab = 9;
     private static Vector2 _listScroll;
     private static float _rowStep = 28f;          // measured row height + spacing (v0.21.2 list drawing)
     private static float _listViewHeight = 800f;  // visible height of the list
@@ -824,7 +825,7 @@ internal static class DmSpawnMenu
         // (Traps got its own tab in v0.20.2 - Pyrae, 2026-11-09.)
         // Travel (v0.21.0) = the campaign map's encounter panel.
         // Pyrae 11-26: "Spawn mobs" (the old name didn't fit the button); Travel before Settings.
-        var newTab = GUILayout.Toolbar(_tab, new[] { "Spawn mobs", "Party", "Cast spell", "Traps", "Teleport", "Control", "Items", "Travel", "Settings" }, _bigButtonStyle,
+        var newTab = GUILayout.Toolbar(_tab, new[] { "Spawn mobs", "Party", "Cast spell", "Traps", "Teleport", "Control", "Items", "Rolls", "Travel", "Settings" }, _bigButtonStyle,
             GUILayout.Width(1176), GUILayout.Height(36));
 
         if (DmTravel.OnCampaignMap)
@@ -884,7 +885,7 @@ internal static class DmSpawnMenu
             return;
         }
 
-        if (_tab is TeleportTab or ControlTab or SettingsTab)
+        if (_tab is TeleportTab or ControlTab or RollsTab or SettingsTab)
         {
             _openDropdown = 0;
 
@@ -895,6 +896,10 @@ internal static class DmSpawnMenu
             else if (_tab == ControlTab)
             {
                 DmControl.DrawPanel(_labelStyle, _bigButtonStyle);
+            }
+            else if (_tab == RollsTab)
+            {
+                DmRolls.DrawPanel(_labelStyle, _bigButtonStyle);
             }
             else
             {

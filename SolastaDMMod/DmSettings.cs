@@ -1,5 +1,4 @@
 using System;
-using HarmonyLib;
 using UnityEngine;
 
 namespace SolastaDMMod;
@@ -28,19 +27,17 @@ internal struct DisplaySettings
 
 // "Settings" tab of the DM menu. Two sets of display settings:
 //   * My PC (the DM) - used on the DM's own screen.
-//   * Players' PCs - chosen by the DM and sent to every other PC (now, and again after every
-//     map load so they always match). Players' PCs remember the last ones received.
+//   * Players' PCs - since v0.22.1 (Pyrae 11-27) each player sets his own in his PC Menu ->
+//     Settings (DmPlayerMenu); they start from the last ones the DM sent with older versions.
 // Saved with Unity PlayerPrefs on each PC.
 internal static class DmSettings
 {
     private const string MineKey = "SolastaDMMod.Settings.Mine.";
-    private const string PlayersKey = "SolastaDMMod.Settings.Players.";     // DM's choice for players
     private const string ReceivedKey = "SolastaDMMod.Settings.FromDm.";     // on a player's PC
     private const string Sample = "Sample message - this is how DM messages will look.";
 
     private static bool _loaded;
-    private static DisplaySettings _mine, _players, _received;
-    private static float _sendPlayersAt = -1f;
+    private static DisplaySettings _mine, _received;
 
     // What this PC uses right now.
     internal static DisplaySettings Current
@@ -93,37 +90,10 @@ internal static class DmSettings
         GUILayout.EndVertical();
         GUILayout.Space(12);
 
-        // Players' PCs
+        // Players' PCs: since v0.22.1 each player sets his own in the PC Menu's Settings tab (Pyrae 11-27).
         GUILayout.BeginVertical(GUI.skin.box, GUILayout.Width(515));
-        GUILayout.Label("PLAYERS' PCs (sent to them)", labelStyle);
-
-        if (DrawSliders(ref _players, labelStyle))
-        {
-            Save(PlayersKey, _players);
-            _sendPlayersAt = Time.realtimeSinceStartup + 0.5f;   // send once the slider settles
-        }
-
-        GUILayout.Space(6);
-        GUILayout.BeginHorizontal();
-
-        if (GUILayout.Button("Preview here", buttonStyle, GUILayout.Width(170), GUILayout.Height(32)))
-        {
-            DmOverlay.Show(Sample, _players);
-        }
-
-        if (GUILayout.Button("Sample on their PCs", buttonStyle, GUILayout.Width(230), GUILayout.Height(32)))
-        {
-            SendPlayers(showSample: true);
-        }
-
-        if (GUILayout.Button("Defaults", buttonStyle, GUILayout.Width(120), GUILayout.Height(32)))
-        {
-            _players = DisplaySettings.Defaults;
-            Save(PlayersKey, _players);
-            SendPlayers(showSample: false);
-        }
-
-        GUILayout.EndHorizontal();
+        GUILayout.Label("PLAYERS' PCs", labelStyle);
+        GUILayout.Label("Each player sets his own in his PC Menu -> Settings.", labelStyle);
         GUILayout.EndVertical();
 
         GUILayout.FlexibleSpace();
@@ -206,30 +176,44 @@ internal static class DmSettings
         return Mathf.Round(v * steps) / steps;   // 0.1x / 5% steps
     }
 
-    // --- Sending to players ----------------------------------------------------------------------
+    // --- A player's own settings (PC Menu -> Settings, v0.22.1) -----------------------------------
 
-    // Called every frame (DmOverlay.Update): sends the players' settings once a slider settles.
     internal static void Update()
     {
-        if (_sendPlayersAt > 0 && Time.realtimeSinceStartup >= _sendPlayersAt)
-        {
-            _sendPlayersAt = -1f;
-            SendPlayers(showSample: false);
-        }
     }
 
-    internal static void SendPlayers(bool showSample)
+    internal static void DrawPlayerPanel(GUIStyle labelStyle, GUIStyle buttonStyle)
     {
-        if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost)
+        Load();
+        GUILayout.Label("Messages at the top of the screen (DM messages and the PAUSED banner)", labelStyle);
+        GUILayout.Space(6);
+
+        if (DrawSliders(ref _received, labelStyle))
         {
-            return;
+            Save(ReceivedKey, _received);
+            DmOverlay.Show(Sample);
         }
 
-        Load();
-        DmNetwork.Send(DmNetwork.DmCommand.DisplaySettings, _players.ToArray(), showSample);
+        GUILayout.Space(6);
+        GUILayout.BeginHorizontal();
+
+        if (GUILayout.Button("Show sample", buttonStyle, GUILayout.Width(200), GUILayout.Height(32)))
+        {
+            DmOverlay.Show(Sample);
+        }
+
+        if (GUILayout.Button("Defaults", buttonStyle, GUILayout.Width(140), GUILayout.Height(32)))
+        {
+            _received = DisplaySettings.Defaults;
+            Save(ReceivedKey, _received);
+            DmOverlay.Show(Sample);
+        }
+
+        GUILayout.FlexibleSpace();
+        GUILayout.EndHorizontal();
     }
 
-    // A player's PC: the DM's choice arrived.
+    // Older DM versions sent their choice; kept so a mixed setup doesn't break (nothing sends it now).
     internal static void OnReceived(float[] values, bool showSample)
     {
         if (DmNetwork.IsHost)
@@ -258,7 +242,6 @@ internal static class DmSettings
 
         _loaded = true;
         _mine = Read(MineKey);
-        _players = Read(PlayersKey);
         _received = Read(ReceivedKey);
     }
 
@@ -282,23 +265,5 @@ internal static class DmSettings
         PlayerPrefs.SetFloat(key + "BoxScale", s.BoxScale);
         PlayerPrefs.SetFloat(key + "BoxOpacity", s.BoxOpacity);
         PlayerPrefs.Save();
-    }
-}
-
-// After each map load the DM re-sends the players' settings, so every PC always matches
-// (a player who joined later or restarted gets them too).
-[HarmonyPatch(typeof(GameLocationManager), nameof(GameLocationManager.ReadyLocation))]
-internal static class DmSettingsOnMapReadyPatch
-{
-    private static void Postfix()
-    {
-        try
-        {
-            DmSettings.SendPlayers(showSample: false);
-        }
-        catch (Exception ex)
-        {
-            Main.Log("Sending players' display settings failed: " + ex.Message);
-        }
     }
 }

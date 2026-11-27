@@ -37,6 +37,7 @@ internal sealed class DmOverlay : MonoBehaviour
             DmPause.ResetLocal();
             DmWipe.ResetLocal();
             DmSurprise.ResetLocal();
+            DmRolls.ResetLocal();
 
             if (_wasOnLocation)
             {
@@ -135,6 +136,7 @@ internal sealed class DmOverlay : MonoBehaviour
 
         DmZoom.OnGUI();
         DmVote.OnGUI();   // vote counts on the game's own choices (every PC, main screen)
+        DmPlayerMenu.OnGUI();   // players' PC Menu (players' PCs only, v0.22.0)
 
         if (DmMonitor.UiOnMonitor)
         {

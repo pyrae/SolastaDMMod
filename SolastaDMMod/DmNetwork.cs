@@ -49,7 +49,12 @@ internal sealed class DmNetwork : IOnEventCallback
         TravelHold = 24,
         TravelFight = 25,
         TravelCancel = 26,
-        Vote = 27
+        Vote = 27,
+        RollRequest = 28,   // v0.22.0 rolls for the player characters (DmRolls)
+        RollCheck = 29,
+        RollSkip = 30,
+        RollDice = 31,
+        RollClear = 32
     }
 
     private static readonly DmNetwork Instance = new();
@@ -177,6 +182,16 @@ internal sealed class DmNetwork : IOnEventCallback
                 DmCommand.TravelFight => DmTravel.FightAsync(sender, (int)data[3], (string)data[4], (string[])data[5], (int[])data[6],
                     (string)data[7], (int)data[8]),
                 DmCommand.TravelCancel => DmTravel.CancelAsync(sender),
+                DmCommand.RollRequest => DmRolls.RequestAsync(sender, (int)data[3], new DmRolls.Spec
+                {
+                    Save = (bool)data[4], Ability = (string)data[5], Proficiency = (string)data[6], Dc = (int)data[7], Adv = (int)data[8],
+                    Vis = (int)data[9], Magic = data.Length > 12 && (bool)data[12], School = data.Length > 13 ? (string)data[13] : string.Empty,
+                    Condition = data.Length > 14 ? (string)data[14] : string.Empty, Damage = data.Length > 15 ? (string)data[15] : string.Empty
+                }, (string[])data[10], (bool)data[11]),
+                DmCommand.RollCheck => DmRolls.CheckAsync(sender, (int)data[3], (string)data[4]),
+                DmCommand.RollSkip => DmRolls.SkipAsync(sender, (int)data[3], (string)data[4]),
+                DmCommand.RollDice => DmRolls.DiceAsync(sender, (string)data[3], (int[])data[4], (int)data[5], (int)data[6], data.Length > 7 ? (int)data[7] : 0),
+                DmCommand.RollClear => DmRolls.ClearAsync(sender, (int)data[3]),
                 _ => null
             };
 

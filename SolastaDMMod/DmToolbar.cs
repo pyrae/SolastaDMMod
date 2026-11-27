@@ -35,6 +35,12 @@ internal static class DmToolbar
             return true;
         }
 
+        // Players' PC Menu (v0.22.0, players' PCs only): clicks there stay off the game too.
+        if (DmPlayerMenu.IsMouseOver())
+        {
+            return true;
+        }
+
         if (_dragging || _resizing)
         {
             return true;
