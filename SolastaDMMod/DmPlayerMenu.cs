@@ -142,7 +142,10 @@ internal static class DmPlayerMenu
         var e = Event.current;
 
         // --- The box: click = open / close, press and drag = move. Sized to fit "PC Menu ▲". ---
-        var boxSize = _boxStyle.CalcSize(new GUIContent("PC Menu ▲"));
+        // v0.23.0 (Pyrae 11-27): the day and time to the right of "PC Menu", in the box (view only).
+        var clock = DmTime.Now();
+        var label = (_open ? "PC Menu ▲" : "PC Menu") + (clock.Length > 0 ? "   |   " + clock : string.Empty);
+        var boxSize = _boxStyle.CalcSize(new GUIContent((_open ? label : label.Replace("PC Menu", "PC Menu ▲"))));
         var boxW = Mathf.Max(110f, boxSize.x + 6f);
         _pos = new Vector2(Mathf.Clamp(_pos.x, 0f, screenW - boxW), Mathf.Clamp(_pos.y, 0f, screenH - 34f));
         _box = new Rect(_pos.x, _pos.y, boxW, 34f);
@@ -184,7 +187,7 @@ internal static class DmPlayerMenu
             e.Use();
         }
 
-        GUI.Box(_box, _open ? "PC Menu ▲" : "PC Menu", _boxStyle);
+        GUI.Box(_box, label, _boxStyle);
 
         if (!_open)
         {

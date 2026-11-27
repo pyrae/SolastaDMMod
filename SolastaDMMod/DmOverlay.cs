@@ -51,6 +51,7 @@ internal sealed class DmOverlay : MonoBehaviour
 
         _wasOnLocation = onLocation;
 
+        DmCombatLog.Track();
         DmKeys.Update();   // first: notes an Esc meant for the DM tools before they cancel
         DmSpawnMenu.Update();
         DmToolbar.Update();
@@ -124,7 +125,11 @@ internal sealed class DmOverlay : MonoBehaviour
             y += DrawBox(_message, 22f, 900f, 70f, settings, y, bold: false) + 10f;
         }
 
-        if (DmPause.IsPaused)
+        if (DmPause.IsPaused && DmCues.CueText != null && !DmWipe.Pending && !DmSurprise.Pending)
+        {
+            DrawBox(DmCues.Banner(), 30f, 760f, 56f, settings, y, bold: true);   // DM cue pause (v0.23.0)
+        }
+        else if (DmPause.IsPaused)
         {
             DrawBox(DmWipe.Pending ? "PARTY WIPE - DM DECIDING" : DmSurprise.Pending ? "MONSTERS SPOTTED - DM DECIDING" : "PAUSED BY DM", 30f, 520f, 56f, settings, y, bold: true);
         }

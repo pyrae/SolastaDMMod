@@ -361,6 +361,32 @@ internal static class DmLog
     }
 
     // "{0}," -> ("{0}", 0), (",", -1). Parameters are one digit, as in the game.
+    // One log line as plain text, parameters filled in (v0.23.0: the combat log file, DmCombatLog).
+    internal static string PlainText(GameConsoleEntry entry)
+    {
+        string text;
+
+        try
+        {
+            text = Gui.Localize(BaseLine(entry) ?? string.Empty);
+        }
+        catch
+        {
+            text = BaseLine(entry) ?? string.Empty;
+        }
+
+        var result = new System.Text.StringBuilder();
+
+        foreach (var (piece, parameter) in SplitParameters(text))
+        {
+            result.Append(parameter >= 0 && parameter < entry.Parameters.Count
+                ? Clean(Localize(entry.Parameters[parameter].ContentValue))
+                : piece);
+        }
+
+        return Clean(result.ToString()).Replace("\n", " ").Replace('\n', ' ');
+    }
+
     private static IEnumerable<(string piece, int parameter)> SplitParameters(string word)
     {
         var start = 0;

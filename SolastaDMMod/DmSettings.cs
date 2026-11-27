@@ -99,6 +99,28 @@ internal static class DmSettings
         GUILayout.FlexibleSpace();
         GUILayout.EndHorizontal();
 
+        // DM cues (v0.23.0): what players see while a "- **DM**" cue has paused the game.
+        GUILayout.Space(16);
+        GUILayout.Label("DM CUE PAUSE - what players see while a \"- **DM**\" cue has paused the game (you see the cue itself)", labelStyle);
+        GUILayout.BeginHorizontal();
+        // Only the part before " - **DM**" can be changed (Pyrae 11-27).
+        var cuePrefix = GUILayout.TextField(DmCues.PlayerPrefix, 60, GUILayout.Width(480), GUILayout.Height(32));
+
+        if (cuePrefix != DmCues.PlayerPrefix)
+        {
+            DmCues.PlayerPrefix = cuePrefix;
+        }
+
+        GUILayout.Label(DmCues.Suffix, labelStyle, GUILayout.Width(120));
+
+        if (GUILayout.Button("Default", buttonStyle, GUILayout.Width(140), GUILayout.Height(32)))
+        {
+            DmCues.PlayerPrefix = DmCues.DefaultPlayerPrefix;
+        }
+
+        GUILayout.FlexibleSpace();
+        GUILayout.EndHorizontal();
+
         GUILayout.Space(16);
         GUILayout.Label("LISTS", labelStyle);
         GUILayout.BeginHorizontal();

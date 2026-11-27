@@ -66,8 +66,9 @@ internal static class DmSpawnMenu
     internal const int ControlTab = 5;
     internal const int ItemsTab = 6;
     internal const int RollsTab = 7;      // v0.22.0 rolls for the player characters (DmRolls)
-    internal const int TravelTab = 8;     // Pyrae 11-26: Travel before Settings; Settings always last
-    internal const int SettingsTab = 9;
+    internal const int TimeTab = 8;       // v0.23.0 tell / advance time (DmTime)
+    internal const int TravelTab = 9;     // Pyrae 11-26: Travel before Settings; Settings always last
+    internal const int SettingsTab = 10;
     private static Vector2 _listScroll;
     private static float _rowStep = 28f;          // measured row height + spacing (v0.21.2 list drawing)
     private static float _listViewHeight = 800f;  // visible height of the list
@@ -825,8 +826,8 @@ internal static class DmSpawnMenu
         // (Traps got its own tab in v0.20.2 - Pyrae, 2026-11-09.)
         // Travel (v0.21.0) = the campaign map's encounter panel.
         // Pyrae 11-26: "Spawn mobs" (the old name didn't fit the button); Travel before Settings.
-        var newTab = GUILayout.Toolbar(_tab, new[] { "Spawn mobs", "Party", "Cast spell", "Traps", "Teleport", "Control", "Items", "Rolls", "Travel", "Settings" }, _bigButtonStyle,
-            GUILayout.Width(1176), GUILayout.Height(36));
+        var newTab = GUILayout.Toolbar(_tab, new[] { "Spawn mobs", "Party", "Cast spell", "Traps", "Teleport", "Control", "Items", "Rolls", "Time", "Travel", "Settings" }, TabStyle,
+            GUILayout.Width(1210), GUILayout.Height(36));
 
         if (DmTravel.OnCampaignMap)
         {
@@ -885,7 +886,7 @@ internal static class DmSpawnMenu
             return;
         }
 
-        if (_tab is TeleportTab or ControlTab or RollsTab or SettingsTab)
+        if (_tab is TeleportTab or ControlTab or RollsTab or TimeTab or SettingsTab)
         {
             _openDropdown = 0;
 
@@ -900,6 +901,10 @@ internal static class DmSpawnMenu
             else if (_tab == RollsTab)
             {
                 DmRolls.DrawPanel(_labelStyle, _bigButtonStyle);
+            }
+            else if (_tab == TimeTab)
+            {
+                DmTime.DrawPanel(_labelStyle, _bigButtonStyle);
             }
             else
             {
@@ -1172,6 +1177,10 @@ internal static class DmSpawnMenu
     private static GUIStyle _smallButtonStyle, _listRowStyle, _listRowSelectedStyle;
 
     // Filter / small buttons: the same values as Cast spell and Items use.
+    // Tabs: font 15 like the Spawn mobs / Cast spell list rows, so 11 tabs fit (Pyrae 11-27, v0.23.1).
+    private static GUIStyle _tabStyle;
+    private static GUIStyle TabStyle => _tabStyle ??= new GUIStyle(GUI.skin.button) { fontSize = 15, padding = new RectOffset(4, 4, 4, 4) };
+
     internal static GUIStyle SmallButtonStyle =>
         _smallButtonStyle ??= new GUIStyle(GUI.skin.button) { fontSize = 14, padding = new RectOffset(6, 6, 3, 3) };
 

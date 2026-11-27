@@ -99,6 +99,8 @@ internal static class DmPause
         }
 
         IsPaused = paused;
+        DmCues.CueText = null;        // a button pause / unpause ends any DM-cue banner (v0.23.0)
+        DmCues.PlayerBanner = null;
 
         if (paused)
         {

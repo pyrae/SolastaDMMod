@@ -54,7 +54,9 @@ internal sealed class DmNetwork : IOnEventCallback
         RollCheck = 29,
         RollSkip = 30,
         RollDice = 31,
-        RollClear = 32
+        RollClear = 32,
+        TimeSkip = 33,      // v0.23.0 advance time (DmTime)
+        CueBanner = 34      // v0.23.0 players' banner text for a DM-cue pause (DmCues) - display only
     }
 
     private static readonly DmNetwork Instance = new();
@@ -143,6 +145,13 @@ internal sealed class DmNetwork : IOnEventCallback
                 return;
             }
 
+            // DM-cue pause banner text for players (v0.23.0): display only - applied at once.
+            if (command == DmCommand.CueBanner)
+            {
+                DmCues.OnBanner((string)data[3]);
+                return;
+            }
+
             // Players' votes (v0.21.1) change nothing in the game - counted at once, from any PC.
             if (command == DmCommand.Vote)
             {
@@ -192,6 +201,7 @@ internal sealed class DmNetwork : IOnEventCallback
                 DmCommand.RollSkip => DmRolls.SkipAsync(sender, (int)data[3], (string)data[4]),
                 DmCommand.RollDice => DmRolls.DiceAsync(sender, (string)data[3], (int[])data[4], (int)data[5], (int)data[6], data.Length > 7 ? (int)data[7] : 0),
                 DmCommand.RollClear => DmRolls.ClearAsync(sender, (int)data[3]),
+                DmCommand.TimeSkip => DmTime.SkipAsync(sender, (int)data[3]),
                 _ => null
             };
 

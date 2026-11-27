@@ -28,6 +28,8 @@ public static class Main
         host.AddComponent<DmOverlay>();
 
         Log("DM mod loaded (v" + modEntry.Info.Version + ")");
+        DmCues.ReportHook();
+        UnityEngine.Application.quitting += DmCombatLog.OnQuit;   // v0.23.4: "Session ended" line
 
         // Returning true tells UMM the mod loaded successfully.
         return true;
