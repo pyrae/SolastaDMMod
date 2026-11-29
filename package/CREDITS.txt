@@ -1,0 +1,25 @@
+CREDITS
+=======
+
+Solasta DM Mod
+  by Pyrae
+  https://github.com/pyrae/SolastaDMMod
+
+Unfinished Business
+  by its authors and contributors
+  https://github.com/EnderWiggin/SolastaUnfinishedBusiness
+  MIT License - see LICENSES\UnfinishedBusiness-LICENSE.txt
+  Included unchanged: files\SolastaUnfinishedBusiness-1.5.97.127.zip
+
+Unity Mod Manager
+  by newman55
+  https://github.com/newman55/unity-mod-manager
+  MIT License - see LICENSES\UnityModManager-LICENSE.txt
+  Included unchanged: files\UnityModManager-21-0-27-10-1706691146.zip
+  (files\UnityModManager\ holds files taken from that installer:
+  winhttp.dll is its winhttp_x64.dll; Config.xml and doorstop_config.ini
+  are the Solasta setup that Unity Mod Manager itself writes.)
+
+Solasta DM Mod is not affiliated with or endorsed by the authors of
+Unfinished Business or Unity Mod Manager, or by Tactical Adventures,
+the makers of Solasta: Crown of the Magister.

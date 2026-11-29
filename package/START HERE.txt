@@ -1,0 +1,26 @@
+SOLASTA DM MOD 0.23.4 - START HERE
+==================================
+
+This package sets up Solasta so you can join a game run by a live
+Dungeon Master (DM). It contains everything you need except the game:
+Unity Mod Manager 0.27.10, Unfinished Business 1.5.97.127, the DM's
+Unfinished Business settings and Solasta DM Mod 0.23.4.
+
+You need Solasta: Crown of the Magister with ALL FOUR DLCs (Primal Calling,
+Lost Valley, Palace of Ice and Inner Strength).
+
+First unzip the whole package (right-click the zip -> Extract All).
+Then pick ONE of these two ways:
+
+1. EASY: double-click Install.bat
+   It finds your game, asks a few yes/no questions and installs everything.
+   It never deletes your files: anything it replaces is kept as a
+   ".backup-..." copy. If Windows warns about the file, click
+   "More info" -> "Run anyway".
+
+2. BY HAND: open MANUAL INSTALL.txt and follow the steps.
+
+When you're done: start Solasta, press Ctrl+F10, and check that
+Unfinished Business 1.5.97.127 and Solasta DM Mod 0.23.4 are listed.
+
+Credits and licenses: see CREDITS.txt and the LICENSES folder.

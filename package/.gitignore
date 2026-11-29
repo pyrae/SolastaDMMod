@@ -1,0 +1,8 @@
+# Build output and big payload files are never committed
+# (the Unfinished Business zip is over GitHub's 100 MB limit).
+# build-package.ps1 builds the zip outside the repo (C:\Dev\SolastaDMMod-package),
+# these lines are a safety net in case payload files land here.
+*.zip
+files/
+install-log.txt
+*.backup-*
