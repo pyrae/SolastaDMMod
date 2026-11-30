@@ -12,15 +12,41 @@ Lost Valley, Palace of Ice and Inner Strength).
 First unzip the whole package (right-click the zip -> Extract All).
 Then pick ONE of these two ways:
 
-1. EASY: double-click Install.bat
-   It finds your game, asks a few yes/no questions and installs everything.
-   It never deletes your files: anything it replaces is kept as a
-   ".backup-..." copy. If Windows warns about the file, click
-   "More info" -> "Run anyway".
+1. RECOMMENDED: double-click SolastaDMMod-0.23.4-Setup.exe
+   A normal Windows Setup wizard finds your game, asks a question or two
+   if something is already installed, and installs everything. It never
+   deletes your files: anything it replaces is kept as a backup.
+   To remove the mod later: Windows Settings -> Apps -> Installed apps ->
+   Solasta DM Mod -> Uninstall.
 
-2. BY HAND: open MANUAL INSTALL.txt and follow the steps.
+2. BY HAND: open the "Manual install" folder and follow MANUAL INSTALL.txt.
 
 When you're done: start Solasta, press Ctrl+F10, and check that
 Unfinished Business 1.5.97.127 and Solasta DM Mod 0.23.4 are listed.
+
+
+WINDOWS WARNINGS (these are expected)
+-------------------------------------
+- Setup isn't digitally signed (signing costs money), so Windows may show
+  "Windows protected your PC". Click "More info", then "Run anyway".
+- If the zip was copied from another PC, Windows may say "These files might
+  be harmful to your computer". Click OK.
+- Tip: BEFORE you unzip, right-click the zip -> Properties -> tick
+  "Unblock" (bottom of the General tab) -> OK. That stops most of these
+  warnings for the files inside.
+The checksum below is how you confirm the file is the real one.
+
+
+CHECKING THE FILE IS GENUINE (CHECKSUM)
+---------------------------------------
+1. Open PowerShell in the unzipped folder: hold Shift, right-click an
+   empty spot in the folder -> "Open PowerShell window here". (Or click
+   File Explorer's address bar, type powershell and press Enter.)
+2. Type this and press Enter:
+       Get-FileHash .\SolastaDMMod-0.23.4-Setup.exe
+3. Compare the long "Hash" with the one for the same file in CHECKSUMS.txt
+   AND with the one the DM published (on the wiki or with the download).
+   They must be exactly the same. CHECKSUMS.txt also lists every file in
+   the Manual install folder.
 
 Credits and licenses: see CREDITS.txt and the LICENSES folder.

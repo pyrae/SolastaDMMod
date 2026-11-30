@@ -4,10 +4,11 @@ SOLASTA DM MOD 0.23.4 - MANUAL INSTALL
 This mod lets one person run a Solasta multiplayer game as a live
 Dungeon Master (DM). You'll join the DM's game as a player.
 
-This guide is for installing by hand. (The easy way is Install.bat -
-see START HERE.txt.) Setup takes about 15 minutes. Do the steps in order.
-Everything you need (except the game) is in this package's "files" folder,
-so there's nothing to download.
+This guide is for installing by hand. (The easy way is
+SolastaDMMod-0.23.4-Setup.exe - see START HERE.txt.) Installing by hand
+takes about 15 minutes. Do the steps in order. Everything you need (except
+the game) is in the "files" folder next to this guide, so there's nothing
+to download.
 
 
 WHAT YOU NEED
@@ -18,7 +19,7 @@ WHAT YOU NEED
    The mod has only been tested with every DLC installed.
 
 2. This package, unzipped (right-click the zip -> Extract All).
-   Its "files" folder holds:
+   The "files" folder next to this guide holds:
    - UnityModManager-21-0-27-10-1706691146.zip (Unity Mod Manager
      0.27.10, a small program that loads mods into Solasta - newer
      versions do NOT work)
@@ -26,6 +27,21 @@ WHAT YOU NEED
      popular Solasta mod that the DM Mod is built on)
    - SolastaDMMod (the DM Mod itself)
    - Settings\Pyrae.xml (the DM's Unfinished Business settings)
+
+
+WINDOWS WARNINGS (these are expected)
+-------------------------------------
+- If the zip was copied from another PC, Windows may say "These files might
+  be harmful to your computer" when you copy or open files from it.
+  Click OK.
+- Tip: BEFORE you unzip, right-click the zip -> Properties -> tick
+  "Unblock" (bottom of the General tab) -> OK. That stops most of these
+  warnings for the files inside.
+- UnityModManager.exe (Step 2) and the package's Setup aren't signed by
+  this mod's author, so Windows may show "Windows protected your PC".
+  Click "More info", then "Run anyway".
+To confirm a file is the real one, compare its checksum with CHECKSUMS.txt
+in the package's main folder (START HERE.txt explains how).
 
 
 STEP 1 - FIND YOUR GAME FOLDER
@@ -134,7 +150,7 @@ WHEN THE DM SENDS AN UPDATE
 ---------------------------
 Replace the two files in Mods\SolastaDMMod with the new ones, then restart
 Solasta completely. (If the update comes as a new package like this one,
-you can also just run its Install.bat.)
+you can also just run its Setup.)
 
 
 IF SOMETHING GOES WRONG
@@ -146,8 +162,8 @@ IF SOMETHING GOES WRONG
   Unity Mod Manager is version 0.27.10 (Unfinished Business only works
   with 0.24.0 to 0.27.10) and was installed with DoorstopProxy.
 - Game won't load or is out of sync: check all versions match Step 6.
-- Install.bat had a problem: it writes install-log.txt next to itself.
-  Send that file to the DM.
+- Setup had a problem: it writes Mods\SolastaDMMod\install-log.txt in
+  your game folder. Send that file to the DM.
 - Report bugs to the DM and attach this file from your game folder:
        Mods\SolastaDMMod\Logs\DmMod.log
   Say what you were doing and roughly what time it happened.
