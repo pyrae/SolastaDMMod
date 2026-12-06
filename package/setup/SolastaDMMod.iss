@@ -45,7 +45,7 @@ DisableWelcomePage=no
 DisableReadyPage=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequiredOverridesAllowed=commandline
 SetupLogging=yes
 CloseApplications=no
 RestartApplications=no
@@ -432,8 +432,8 @@ begin
   Probe := GameDir + '\dmmod-write-test-' + Stamp + '.tmp';
   if not SaveStringToFile(Probe, 'test', False) then begin
     Result := 'Windows won''t let Setup write to ' + GameDir + '.' + #13#10#13#10 +
-      'Close Setup, then right-click SolastaDMMod-' + DM_VER + '-Setup.exe and choose "Run as administrator" ' +
-      '(or choose "Install for all users" when Setup asks). You can also use the Manual install folder. Nothing was changed.';
+      'Close Setup, then right-click SolastaDMMod-' + DM_VER + '-Setup.exe and choose "Run as administrator". ' +
+      'You can also install by hand with the separate Manual-Install download. Nothing was changed.';
     AddLog(Result);
     Exit;
   end;
@@ -447,7 +447,7 @@ begin
 
   if DirExists(UmmDir) and not FileExists(GameDir + '\winhttp.dll') then begin
     Result := 'Unity Mod Manager seems to be installed with its other method ("Assembly"), which Setup doesn''t handle. Nothing was changed.' + #13#10#13#10 +
-      'Either use the Manual install folder, or uninstall Unity Mod Manager first (run UnityModManager.exe, pick Solasta, click Uninstall) and then run Setup again.';
+      'Either install by hand with the separate Manual-Install download, or uninstall Unity Mod Manager first (run UnityModManager.exe, pick Solasta, click Uninstall) and then run Setup again.';
     AddLog(Result);
     Exit;
   end;
@@ -457,7 +457,7 @@ begin
   end else begin
     if not GetVersionNumbersString(UmmDir + '\UnityModManager.dll', Raw) then Raw := '(unknown version)';
     if not GetPackedVersion(UmmDir + '\UnityModManager.dll', V) then begin
-      Result := 'Couldn''t read the version of ' + UmmDir + '\UnityModManager.dll. Nothing was changed. Please use the Manual install folder.';
+      Result := 'Couldn''t read the version of ' + UmmDir + '\UnityModManager.dll. Nothing was changed. Please install by hand with the separate Manual-Install download.';
       AddLog(Result);
       Exit;
     end;
@@ -629,7 +629,7 @@ begin
     else if CurStep = ssPostInstall then DoInstallFinish;
   except
     AddLog('ERROR: ' + GetExceptionMessage);
-    AddLog('Anything already replaced has a ".backup-..." copy next to it (mod folders: in Mods-backups). You can use the Manual install folder instead.');
+    AddLog('Anything already replaced has a ".backup-..." copy next to it (mod folders: in Mods-backups). You can install by hand with the separate Manual-Install download instead.');
     FlushLog;
     RaiseException(GetExceptionMessage);
   end;
@@ -767,6 +767,7 @@ begin
 
   RemoveFile(G + '\Mods\SolastaDMMod\SolastaDMMod.dll');
   RemoveFile(G + '\Mods\SolastaDMMod\Info.json');
+  RemoveFile(G + '\Mods\SolastaDMMod\install-log.txt');
   if RemoveDir(G + '\Mods\SolastaDMMod') then
     Log('Removed the empty folder ' + G + '\Mods\SolastaDMMod')
   else

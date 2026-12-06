@@ -9,17 +9,16 @@ Unfinished Business settings and Solasta DM Mod 0.23.4.
 You need Solasta: Crown of the Magister with ALL FOUR DLCs (Primal Calling,
 Lost Valley, Palace of Ice and Inner Strength).
 
-First unzip the whole package (right-click the zip -> Extract All).
-Then pick ONE of these two ways:
-
-1. RECOMMENDED: double-click SolastaDMMod-0.23.4-Setup.exe
+First unzip the whole zip (right-click it -> Extract All).
+Then double-click SolastaDMMod-0.23.4-Setup.exe
    A normal Windows Setup wizard finds your game, asks a question or two
    if something is already installed, and installs everything. It never
    deletes your files: anything it replaces is kept as a backup.
    To remove the mod later: Windows Settings -> Apps -> Installed apps ->
    Solasta DM Mod -> Uninstall.
 
-2. BY HAND: open the "Manual install" folder and follow MANUAL INSTALL.txt.
+If you'd rather install by hand, there's a separate download for that:
+SolastaDMMod-0.23.4-Manual-Install.zip
 
 When you're done: start Solasta, press Ctrl+F10, and check that
 Unfinished Business 1.5.97.127 and Solasta DM Mod 0.23.4 are listed.
@@ -46,7 +45,6 @@ CHECKING THE FILE IS GENUINE (CHECKSUM)
        Get-FileHash .\SolastaDMMod-0.23.4-Setup.exe
 3. Compare the long "Hash" with the one for the same file in CHECKSUMS.txt
    AND with the one the DM published (on the wiki or with the download).
-   They must be exactly the same. CHECKSUMS.txt also lists every file in
-   the Manual install folder.
+   They must be exactly the same.
 
 Credits and licenses: see CREDITS.txt and the LICENSES folder.

@@ -1,7 +1,9 @@
-# build-package.ps1 - builds SolastaDMMod-Package-<version>.zip
-# 1. checks the inputs, 2. stages the payload, 3. compiles the Setup wizard with Inno Setup (ISCC),
-# 4. assembles the package (Setup + Manual install), writes CHECKSUMS.txt, zips it and prints
-#    the zip's and Setup.exe's SHA-256.
+# build-package.ps1 - builds the two downloads:
+#   SolastaDMMod-<version>-Setup.zip          (Setup wizard)
+#   SolastaDMMod-<version>-Manual-Install.zip (manual install guide + files)
+# 1. checks the inputs, 2. stages the files and the Setup payload, 3. compiles the Setup wizard
+# with Inno Setup (ISCC), 4. writes a CHECKSUMS.txt in each download, zips both and prints each
+# zip's path, size and SHA-256, plus Setup.exe's SHA-256.
 # Only READS the game install. Works with Windows PowerShell 5.1 and PowerShell 7.
 
 [CmdletBinding()]
@@ -31,8 +33,8 @@ $DmDir    = Join-Path $Game 'Mods\SolastaDMMod'
 $Settings = Join-Path $Game 'Mods\SolastaUnfinishedBusiness\Settings.xml'
 $UmmConf  = Join-Path $Game 'Solasta_Data\Managed\UnityModManager\Config.xml'
 
-$TopName = "SolastaDMMod-Package-$Version"
-$OutZip  = Join-Path $OutDir "$TopName.zip"
+$SetupTopName  = "SolastaDMMod-$Version-Setup"
+$ManualTopName = "SolastaDMMod-$Version-Manual-Install"
 
 function Step([string]$t) { Write-Host "-- $t" -ForegroundColor Cyan }
 function Fail([string]$t) { throw "BUILD FAILED: $t" }
@@ -64,11 +66,12 @@ Write-Host "   Inno Setup compiler: $Iscc"
 # ---- staging (inside the output folder, removed at the end)
 if (-not (Test-Path -LiteralPath $OutDir)) { [void](New-Item -ItemType Directory -Path $OutDir) }
 $Stage   = Join-Path $OutDir ('_build-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
-$Top     = Join-Path $Stage $TopName
-$Manual  = Join-Path $Top 'Manual install'
-$Files   = Join-Path $Manual 'files'
-$Payload = Join-Path $Stage 'payload'
-foreach ($d in @($Top, (Join-Path $Top 'LICENSES'), $Manual, $Files, (Join-Path $Files 'UnityModManager\Managed'),
+$SetupTop  = Join-Path $Stage $SetupTopName
+$Manual    = Join-Path $Stage $ManualTopName
+$Files     = Join-Path $Manual 'files'
+$Payload   = Join-Path $Stage 'payload'
+foreach ($d in @($SetupTop, (Join-Path $SetupTop 'LICENSES'), $Manual, (Join-Path $Manual 'LICENSES'), $Files,
+                 (Join-Path $Files 'UnityModManager\Managed'),
                  (Join-Path $Files 'SolastaDMMod'), (Join-Path $Files 'Settings'),
                  (Join-Path $Payload 'umm_game'), (Join-Path $Payload 'umm_managed'), (Join-Path $Payload 'dm'),
                  (Join-Path $Payload 'settings'), (Join-Path $Payload 'ub'))) {
@@ -82,14 +85,16 @@ function Copy-TextCrlf([string]$Src, [string]$Dst) {
     $t = ($t -replace "`r`n", "`n") -replace "`n", "`r`n"
     [System.IO.File]::WriteAllText($Dst, $t, (New-Object System.Text.UTF8Encoding $false))
 }
-Copy-TextCrlf (Join-Path $Here 'START HERE.txt') (Join-Path $Top 'START HERE.txt')
-Copy-TextCrlf (Join-Path $Here 'CREDITS.txt') (Join-Path $Top 'CREDITS.txt')
+Copy-TextCrlf (Join-Path $Here 'START HERE.txt') (Join-Path $SetupTop 'START HERE.txt')
 Copy-TextCrlf (Join-Path $Here 'MANUAL INSTALL.txt') (Join-Path $Manual 'MANUAL INSTALL.txt')
-foreach ($f in @('UnfinishedBusiness-LICENSE.txt', 'UnityModManager-LICENSE.txt')) {
-    Copy-TextCrlf (Join-Path $Here "LICENSES\$f") (Join-Path $Top "LICENSES\$f")
+foreach ($top in @($SetupTop, $Manual)) {
+    Copy-TextCrlf (Join-Path $Here 'CREDITS.txt') (Join-Path $top 'CREDITS.txt')
+    foreach ($f in @('UnfinishedBusiness-LICENSE.txt', 'UnityModManager-LICENSE.txt')) {
+        Copy-TextCrlf (Join-Path $Here "LICENSES\$f") (Join-Path $top "LICENSES\$f")
+    }
 }
 
-# ---- Manual install\files (same content as the earlier package's files\ folder)
+# ---- Manual-Install files\ (same content as the earlier package's files\ folder)
 Copy-Item -LiteralPath $UmmZip -Destination (Join-Path $Files $UmmZipName)
 Copy-Item -LiteralPath $UbZip  -Destination (Join-Path $Files $UbZipName)
 
@@ -142,7 +147,7 @@ $orig.Load($Settings)
 Write-Host "   Hero names removed: $($orig.SelectSingleNode('/Settings/DefaultPartyHeroes').ChildNodes.Count)"
 Write-Host "   MaxAllowedClasses: $($xml.SelectSingleNode('/Settings/MaxAllowedClasses').InnerText)"
 
-# ---- Setup payload: the same bytes as Manual install\files, Unfinished Business unpacked
+# ---- Setup payload: the same bytes as the Manual-Install files\, Unfinished Business unpacked
 Step 'Staging the Setup payload'
 Copy-Item -LiteralPath (Join-Path $Files 'UnityModManager\winhttp.dll')         -Destination (Join-Path $Payload 'umm_game')
 Copy-Item -LiteralPath (Join-Path $Files 'UnityModManager\doorstop_config.ini') -Destination (Join-Path $Payload 'umm_game')
@@ -160,53 +165,65 @@ Write-Host "   Unfinished Business files in the payload: $ubCount"
 # ---- compile Setup
 Step 'Compiling Setup with Inno Setup'
 $issPath = Join-Path $Here 'setup\SolastaDMMod.iss'
-& $Iscc /Q "/DPayload=$Payload" "/DOutDir=$Top" $issPath
+& $Iscc /Q "/DPayload=$Payload" "/DOutDir=$SetupTop" $issPath
 if ($LASTEXITCODE -ne 0) { Fail "ISCC exit code $LASTEXITCODE" }
-$setupExe = Join-Path $Top $SetupName
+$setupExe = Join-Path $SetupTop $SetupName
 if (-not (Test-Path -LiteralPath $setupExe)) { Fail "$SetupName was not created" }
 $setupSha = Get-Sha $setupExe
-
-# ---- CHECKSUMS.txt: Setup.exe and every file in Manual install
-Step 'Writing CHECKSUMS.txt'
-$lines = New-Object System.Collections.Generic.List[string]
-$lines.Add("SHA-256 checksums for Solasta DM Mod package $Version")
-$lines.Add('Check a file in PowerShell with:  Get-FileHash ".\<file name>"')
-$lines.Add('')
-$lines.Add("$setupSha  $SetupName")
-foreach ($f in (Get-ChildItem -LiteralPath $Manual -Recurse -File | Sort-Object FullName)) {
-    $rel = $f.FullName.Substring($Top.Length).TrimStart('\')
-    $lines.Add("$(Get-Sha $f.FullName)  $rel")
-}
-[System.IO.File]::WriteAllText((Join-Path $Top 'CHECKSUMS.txt'), (($lines -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding $false))
-
-# ---- zip (entries added one by one so their names use "/")
-Step "Zipping to $OutZip"
-if (Test-Path -LiteralPath $OutZip) { Remove-Item -LiteralPath $OutZip -Force }
-$fs = [System.IO.File]::Open($OutZip, [System.IO.FileMode]::CreateNew)
-$za = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Create)
-try {
-    foreach ($f in (Get-ChildItem -LiteralPath $Top -Recurse -File | Sort-Object FullName)) {
-        $rel = $TopName + '/' + $f.FullName.Substring($Top.Length).TrimStart('\').Replace('\', '/')
-        [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($za, $f.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal)
-    }
-} finally { $za.Dispose(); $fs.Dispose() }
-
-$z = [System.IO.Compression.ZipFile]::OpenRead($OutZip)
-try {
-    $names = @($z.Entries | ForEach-Object { $_.FullName })
-    $bad = @($names | Where-Object { $_ -notlike "$TopName/*" -or $_ -like '*\*' })
-    if ($bad.Count -gt 0) { Fail "unexpected entry names in the zip: $($bad -join ', ')" }
-    Write-Host "   Entries: $($names.Count)"
-    $names | ForEach-Object { Write-Host "     $_" }
-} finally { $z.Dispose() }
-
 $setupLen = (Get-Item -LiteralPath $setupExe).Length
+
+# ---- CHECKSUMS.txt in each download: SHA-256 of every other file in it
+function Write-Checksums([string]$Top, [string]$Title) {
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add("SHA-256 checksums for $Title")
+    $lines.Add('Check a file in PowerShell with:  Get-FileHash ".\<file name>"')
+    $lines.Add('')
+    foreach ($f in (Get-ChildItem -LiteralPath $Top -Recurse -File | Sort-Object FullName)) {
+        if ($f.Name -eq 'CHECKSUMS.txt') { continue }
+        $rel = $f.FullName.Substring($Top.Length).TrimStart('\')
+        $lines.Add("$(Get-Sha $f.FullName)  $rel")
+    }
+    [System.IO.File]::WriteAllText((Join-Path $Top 'CHECKSUMS.txt'), (($lines -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding $false))
+}
+Step 'Writing CHECKSUMS.txt'
+Write-Checksums $SetupTop "Solasta DM Mod $Version - Setup download"
+Write-Checksums $Manual  "Solasta DM Mod $Version - Manual-Install download"
+
+# ---- zips (entries added one by one so their names use "/")
+function New-PackageZip([string]$Top, [string]$TopName) {
+    $out = Join-Path $OutDir "$TopName.zip"
+    Step "Zipping to $out"
+    if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Force }
+    $fs = [System.IO.File]::Open($out, [System.IO.FileMode]::CreateNew)
+    $za = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($f in (Get-ChildItem -LiteralPath $Top -Recurse -File | Sort-Object FullName)) {
+            $rel = $TopName + '/' + $f.FullName.Substring($Top.Length).TrimStart('\').Replace('\', '/')
+            [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($za, $f.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal)
+        }
+    } finally { $za.Dispose(); $fs.Dispose() }
+    $z = [System.IO.Compression.ZipFile]::OpenRead($out)
+    try {
+        $names = @($z.Entries | ForEach-Object { $_.FullName })
+        $bad = @($names | Where-Object { $_ -notlike "$TopName/*" -or $_ -like '*\*' })
+        if ($bad.Count -gt 0) { Fail "unexpected entry names in $($out): $($bad -join ', ')" }
+        Write-Host "   Entries: $($names.Count)"
+        $names | ForEach-Object { Write-Host "     $_" }
+    } finally { $z.Dispose() }
+    return $out
+}
+$setupZip  = New-PackageZip $SetupTop $SetupTopName
+$manualZip = New-PackageZip $Manual $ManualTopName
+
 Remove-Item -LiteralPath $Stage -Recurse -Force
 
-$info = Get-Item -LiteralPath $OutZip
 Write-Host ''
-Write-Host "Package:        $OutZip" -ForegroundColor Green
-Write-Host ("Size:           {0:N0} bytes ({1:N1} MB)" -f $info.Length, ($info.Length / 1MB)) -ForegroundColor Green
-Write-Host "Package SHA256: $(Get-Sha $OutZip)" -ForegroundColor Green
-Write-Host "Setup.exe:      $SetupName ($setupLen bytes, inside the zip)" -ForegroundColor Green
+foreach ($zp in @($setupZip, $manualZip)) {
+    $info = Get-Item -LiteralPath $zp
+    Write-Host "Zip:            $zp" -ForegroundColor Green
+    Write-Host ("Size:           {0:N0} bytes ({1:N1} MB)" -f $info.Length, ($info.Length / 1MB)) -ForegroundColor Green
+    Write-Host "Zip SHA256:     $(Get-Sha $zp)" -ForegroundColor Green
+    Write-Host ''
+}
+Write-Host "Setup.exe:      $SetupName ($setupLen bytes, inside the Setup zip)" -ForegroundColor Green
 Write-Host "Setup SHA256:   $setupSha" -ForegroundColor Green
