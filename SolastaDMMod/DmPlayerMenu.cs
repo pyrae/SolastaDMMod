@@ -37,6 +37,8 @@ internal static class DmPlayerMenu
 
     private static float Scale => Mathf.Max(0.75f, Screen.height / 1080f);
 
+    internal static bool IsOpen => _open && Visible;
+
     internal static bool Visible =>
         DmNetwork.IsMultiplayer && !DmNetwork.IsHost && (Gui.GameLocation != null || DmTravel.OnCampaignMap);
 
@@ -254,7 +256,7 @@ internal static class DmPlayerMenu
 
         GUILayout.BeginArea(new Rect(_window.x + 12f, _window.y + TitleHeight + 8f, _window.width - 24f, _window.height - TitleHeight - 18f));
 
-        _tab = GUILayout.Toolbar(_tab, new[] { "Rolls", "Settings" }, _bigButton, GUILayout.Width(300), GUILayout.Height(36));
+        _tab = GUILayout.Toolbar(_tab, new[] { "Rolls", "Notes", "Settings" }, _bigButton, GUILayout.Width(450), GUILayout.Height(36));
         GUILayout.Space(8);
 
         _scroll = GUILayout.BeginScrollView(_scroll, GUILayout.ExpandHeight(true));
@@ -265,6 +267,10 @@ internal static class DmPlayerMenu
             GUILayout.Space(14);
             GUILayout.Label("Dice roller", _head);
             DrawDice();
+        }
+        else if (_tab == 1)
+        {
+            DmNotes.DrawPanel(_label, _bigButton);   // v0.24.0 map notes
         }
         else
         {

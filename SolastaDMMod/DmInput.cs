@@ -19,6 +19,8 @@ internal static class DmInputMainClickPatch
         && !DmTurns.HandleMapClick(isMainClick: true)
         && !DmHide.HandleMapClick(isMainClick: true)
         && !DmSideline.HandleMapClick(__instance.CurrentCursor, isMainClick: true)
+        && !DmNotes.HandleMapClick(__instance.CurrentCursor, isMainClick: true)
+        && !DmLooksPanel.HandleMapClick(isMainClick: true)
         && !DmSpawnMenu.HandleMapClick(__instance.CurrentCursor, isMainClick: true)
         && !DmPause.ShouldIgnoreClick(__instance.CurrentCursor);
 }
@@ -35,6 +37,8 @@ internal static class DmInputMainReleasePatch
         && !DmTurns.HandleMapClick(isMainClick: false)
         && !DmHide.HandleMapClick(isMainClick: false)
         && !DmSideline.HandleMapClick(__instance.CurrentCursor, isMainClick: false)
+        && !DmNotes.HandleMapClick(__instance.CurrentCursor, isMainClick: false)
+        && !DmLooksPanel.HandleMapClick(isMainClick: false)
         && !DmSpawnMenu.HandleMapClick(__instance.CurrentCursor, isMainClick: false)
         && !DmPause.ShouldIgnoreClick(__instance.CurrentCursor);
 }
@@ -51,6 +55,8 @@ internal static class DmInputRightClickPatch
         && !DmTurns.HandleRightClick()
         && !DmHide.HandleRightClick()
         && !DmSideline.HandleRightClick()
+        && !DmNotes.HandleRightClick()
+        && !DmLooksPanel.HandleRightClick()
         && !DmSpawnMenu.HandleRightClick()
         && !DmPause.ShouldIgnoreClick(__instance.CurrentCursor);
 }
@@ -72,11 +78,11 @@ internal static class DmInputScrollPatch
 [HarmonyPatch(typeof(CursorManager), nameof(CursorManager.OnArmMainPointer))]
 internal static class DmInputMainPressPatch
 {
-    private static bool Prefix() => !(DmSpawnMenu.CoversMap || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmControl.IsTargeting || DmItems.IsTargeting || DmTurns.IsTargeting || DmHide.IsTargeting || DmSideline.IsTargeting || DmToolbar.IsMouseOver());
+    private static bool Prefix() => !(DmSpawnMenu.CoversMap || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmControl.IsTargeting || DmItems.IsTargeting || DmTurns.IsTargeting || DmHide.IsTargeting || DmSideline.IsTargeting || DmNotes.IsTargeting || DmLooksPanel.IsTargeting || DmToolbar.IsMouseOver());
 }
 
 [HarmonyPatch(typeof(CursorManager), nameof(CursorManager.OnDragMainPointer))]
 internal static class DmInputMainDragPatch
 {
-    private static bool Prefix() => !(DmSpawnMenu.CoversMap || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmControl.IsTargeting || DmItems.IsTargeting || DmTurns.IsTargeting || DmHide.IsTargeting || DmSideline.IsTargeting || DmToolbar.IsMouseOver());
+    private static bool Prefix() => !(DmSpawnMenu.CoversMap || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmControl.IsTargeting || DmItems.IsTargeting || DmTurns.IsTargeting || DmHide.IsTargeting || DmSideline.IsTargeting || DmNotes.IsTargeting || DmLooksPanel.IsTargeting || DmToolbar.IsMouseOver());
 }

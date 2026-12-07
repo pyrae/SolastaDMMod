@@ -66,6 +66,9 @@ internal sealed class DmOverlay : MonoBehaviour
         DmLog.Update();
         DmHide.Update();
         DmSideline.Update();
+        DmNotes.Update();
+        Main.CheckPatchOrderOnce();
+        DmLooksPanel.Update();
         DmSettings.Update();
         DmSurprise.Update();
         DmTravel.Update();
@@ -104,6 +107,7 @@ internal sealed class DmOverlay : MonoBehaviour
         // Map things - always on the main screen.
         DmFog.OnGUI();          // "unseen" tags - under everything else
         DmSpawnMenu.DrawMarks();
+        DmNotes.OnGUI();        // map notes (v0.24.0) - every PC
 
         // The DM menu and toolbar: here, unless they are on the DM's second monitor (drawn last).
         if (!DmMonitor.UiOnMonitor)

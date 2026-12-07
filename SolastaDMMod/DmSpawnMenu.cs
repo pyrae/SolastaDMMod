@@ -67,8 +67,15 @@ internal static class DmSpawnMenu
     internal const int ItemsTab = 6;
     internal const int RollsTab = 7;      // v0.22.0 rolls for the player characters (DmRolls)
     internal const int TimeTab = 8;       // v0.23.0 tell / advance time (DmTime)
-    internal const int TravelTab = 9;     // Pyrae 11-26: Travel before Settings; Settings always last
-    internal const int SettingsTab = 10;
+    internal const int NotesTab = 9;      // v0.24.0 map notes (DmNotes)
+    internal const int TravelTab = 10;    // Pyrae 11-26: Travel before Settings; Settings always last
+    internal const int SettingsTab = 11;
+    internal const int LooksTab = 12;     // v0.24.3 Looks panel (DmLooksPanel) - shown right after Spawn mobs
+
+    // Tab order on screen (index = tab id above): Looks sits next to Spawn mobs.
+    private static readonly int[] TabOrder = { 0, LooksTab, 1, 2, 3, 4, 5, 6, 7, 8, NotesTab, TravelTab, SettingsTab };
+    private static readonly string[] TabNames =
+        { "Spawn mobs", "Looks", "Party", "Cast spell", "Traps", "Teleport", "Control", "Items", "Rolls", "Time", "Notes", "Travel", "Settings" };
     private static Vector2 _listScroll;
     private static float _rowStep = 28f;          // measured row height + spacing (v0.21.2 list drawing)
     private static float _listViewHeight = 800f;  // visible height of the list
@@ -89,7 +96,7 @@ internal static class DmSpawnMenu
     private static InputActionMap _disabledMap;
 
     private static Rect _window;
-    private static readonly Vector2 MinSize = new(1200f, 520f);
+    private static readonly Vector2 MinSize = new(1400f, 560f);
     private static Vector2 _size = new(1240f, 760f);   // DM can drag the corner grip to change it
     private static bool _resizing;
     private static bool _dragging;                       // moving the window by its title strip
@@ -497,14 +504,104 @@ internal static class DmSpawnMenu
         return true;
     }
 
+    // v0.24.1 diagnostic: what the list sees of the loaded campaign's custom monsters.
+    private static void LogCampaignMonsters()
+    {
+        try
+        {
+            var db = DatabaseRepository.GetDatabase<MonsterDefinition>();
+            var campaign = ServiceRepository.GetService<ISessionService>()?.Session?.UserCampaign;
+            var users = campaign?.UserMonsters ?? new List<UserMonster>();
+            var inList = new HashSet<string>(_all.Select(e => e.Name));
+            var missing = new List<string>();
+            var hidden = new List<string>();
+            var notListed = new List<string>();
+
+            foreach (var u in users)
+            {
+                if (!db.TryGetElement(u.InternalName, out var def))
+                {
+                    missing.Add($"{u.InternalName} '{u.Title}'");
+                }
+                else if (def.GuiPresentation != null && def.GuiPresentation.Hidden)
+                {
+                    hidden.Add($"{u.InternalName} '{u.Title}'");
+                }
+                else if (!inList.Contains(u.InternalName))
+                {
+                    notListed.Add($"{u.InternalName} '{u.Title}'");
+                }
+            }
+
+            Main.Log($"Spawn list built: {_all.Count} entries, database {db.ElementsCount}; campaign '{campaign?.Title}' has {users.Count} custom monsters"
+                     + $"; not in the database: {(missing.Count == 0 ? "none" : string.Join(", ", missing))}"
+                     + $"; hidden: {(hidden.Count == 0 ? "none" : string.Join(", ", hidden))}"
+                     + $"; other not listed: {(notListed.Count == 0 ? "none" : string.Join(", ", notListed))}");
+        }
+        catch (Exception ex)
+        {
+            Main.Log("Spawn list diagnostic failed: " + ex.Message);
+        }
+    }
+
     // --- Monster list ------------------------------------------------------------
+
+    // v0.24.1: the list was built once per game launch and never refreshed (12-06: the three LookTest
+    // monsters were in the loaded game but not in the list). Now it is rebuilt whenever the game's
+    // monster database or the loaded campaign's custom monsters change (checked at most every 2 s).
+    private static string _builtSignature;
+    private static float _nextSignatureCheck;
+
+    private static string CurrentSignature()
+    {
+        var count = DatabaseRepository.GetDatabase<MonsterDefinition>().ElementsCount;
+        var campaign = ServiceRepository.GetService<ISessionService>()?.Session?.UserCampaign;
+        var names = campaign?.UserMonsters == null ? string.Empty : string.Join(",", campaign.UserMonsters.Select(u => u.InternalName));
+        return $"{count}|{campaign?.Title}|{names.GetHashCode()}";
+    }
 
     private static void BuildListIfNeeded()
     {
         if (_all != null)
         {
-            return;
+            if (Time.realtimeSinceStartup < _nextSignatureCheck)
+            {
+                return;
+            }
+
+            _nextSignatureCheck = Time.realtimeSinceStartup + 2f;
+
+            string signature;
+
+            try
+            {
+                signature = CurrentSignature();
+            }
+            catch
+            {
+                return;
+            }
+
+            if (signature == _builtSignature)
+            {
+                return;
+            }
+
+            Main.Log($"Spawn list: the game's monsters changed ({_builtSignature} -> {signature}) - rebuilding the list.");
+            _all = null;
         }
+
+        try
+        {
+            _builtSignature = CurrentSignature();
+        }
+        catch
+        {
+            _builtSignature = null;
+        }
+
+        _nextSignatureCheck = Time.realtimeSinceStartup + 2f;
+        _filtersChanged = true;
 
         var families = DatabaseRepository.GetDatabase<CharacterFamilyDefinition>();
         _all = new List<Entry>();
@@ -568,6 +665,7 @@ internal static class DmSpawnMenu
         }
 
         _all = Arrange(_all);
+        LogCampaignMonsters();
         _crOptions = new[] { "All" }.Concat(_all.Select(e => e.Cr).Distinct().OrderBy(c => c).Select(FormatCr)).ToList();
         _typeOptions = new[] { "All" }.Concat(_all.Select(e => e.Type).Where(t => t.Length > 0).Distinct()
             .OrderBy(t => t, StringComparer.OrdinalIgnoreCase)).ToList();
@@ -648,6 +746,16 @@ internal static class DmSpawnMenu
                 }
             }
 
+            if (DmLooks.LookFor(e.Definition) != null)
+            {
+                tags.Add("look");   // v0.24.3: a [look: ...] tag or a Looks panel save
+            }
+
+            if (e.Name.StartsWith("DmLook_", StringComparison.Ordinal))
+            {
+                tags.Add("saved in Looks");
+            }
+
             e.Note = tags.Count > 0 ? "  [" + string.Join(" · ", tags) + "]" : string.Empty;
             e.Tip = MonsterTip(e, parent.TryGetValue(e, out var p) ? p : null, campaign.Contains(e.Name));
         }
@@ -685,6 +793,13 @@ internal static class DmSpawnMenu
         if (standard != null)
         {
             lines.Add($"Version of: {standard.Title}  ({standard.Name})");
+        }
+
+        var look = DmLooks.LookFor(m);
+
+        if (look != null)
+        {
+            lines.Add($"Look: {DmLooks.Describe(look, m)}");
         }
 
         var description = DmTooltip.Description(m.GuiPresentation);
@@ -826,8 +941,8 @@ internal static class DmSpawnMenu
         // (Traps got its own tab in v0.20.2 - Pyrae, 2026-11-09.)
         // Travel (v0.21.0) = the campaign map's encounter panel.
         // Pyrae 11-26: "Spawn mobs" (the old name didn't fit the button); Travel before Settings.
-        var newTab = GUILayout.Toolbar(_tab, new[] { "Spawn mobs", "Party", "Cast spell", "Traps", "Teleport", "Control", "Items", "Rolls", "Time", "Travel", "Settings" }, TabStyle,
-            GUILayout.Width(1210), GUILayout.Height(36));
+        var newTab = TabOrder[GUILayout.Toolbar(Mathf.Max(0, Array.IndexOf(TabOrder, _tab)), TabNames, TabStyle,
+            GUILayout.Width(1400), GUILayout.Height(36))];
 
         if (DmTravel.OnCampaignMap)
         {
@@ -886,7 +1001,7 @@ internal static class DmSpawnMenu
             return;
         }
 
-        if (_tab is TeleportTab or ControlTab or RollsTab or TimeTab or SettingsTab)
+        if (_tab is TeleportTab or ControlTab or RollsTab or TimeTab or NotesTab or SettingsTab or LooksTab)
         {
             _openDropdown = 0;
 
@@ -905,6 +1020,14 @@ internal static class DmSpawnMenu
             else if (_tab == TimeTab)
             {
                 DmTime.DrawPanel(_labelStyle, _bigButtonStyle);
+            }
+            else if (_tab == NotesTab)
+            {
+                DmNotes.DrawPanel(_labelStyle, _bigButtonStyle);
+            }
+            else if (_tab == LooksTab)
+            {
+                DmLooksPanel.DrawPanel(_labelStyle, _bigButtonStyle);
             }
             else
             {

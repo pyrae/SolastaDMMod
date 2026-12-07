@@ -35,6 +35,65 @@ public static class Main
         return true;
     }
 
+    // v0.24.10: once, after every mod has loaded - for each game method we patch with a prefix, list the
+    // other mods' prefixes that run BEFORE ours. If one of those skips the game's code (returns false),
+    // ours never runs either (found 12-07: UB replaces the attack action, so our attack guard never ran).
+    private static bool _patchOrderChecked;
+
+    internal static void CheckPatchOrderOnce()
+    {
+        if (_patchOrderChecked || Time.realtimeSinceStartup < 30f)
+        {
+            return;
+        }
+
+        _patchOrderChecked = true;
+
+        try
+        {
+            var id = ModEntry.Info.Id;
+            var checkedCount = 0;
+            var behind = 0;
+
+            foreach (var method in Harmony.GetAllPatchedMethods())
+            {
+                var info = Harmony.GetPatchInfo(method);
+
+                if (info == null || !System.Linq.Enumerable.Any(info.Prefixes, p => p.owner == id))
+                {
+                    continue;
+                }
+
+                checkedCount++;
+                var ordered = System.Linq.Enumerable.ToList(System.Linq.Enumerable.ThenBy(
+                    System.Linq.Enumerable.OrderByDescending(info.Prefixes, p => p.priority), p => p.index));
+                var before = new System.Collections.Generic.List<string>();
+
+                foreach (var p in ordered)
+                {
+                    if (p.owner == id)
+                    {
+                        break;
+                    }
+
+                    before.Add($"{p.owner} ({p.PatchMethod.DeclaringType?.Name})");
+                }
+
+                if (before.Count > 0)
+                {
+                    behind++;
+                    Log($"Patch order: {method.DeclaringType?.Name}.{method.Name} - our prefix runs AFTER {string.Join(", ", before)}; if that one replaces the game's code, ours never runs.");
+                }
+            }
+
+            Log($"Patch order check: {checkedCount} game methods with our prefixes; {behind} run after another mod's prefix.");
+        }
+        catch (System.Exception ex)
+        {
+            Log("Patch order check failed: " + ex.Message);
+        }
+    }
+
     // UMM's Log.txt and the game's Player.log start over at every game start (11-26: a test session's
     // lines were lost to two restarts). So every line also goes to the mod's own file, which keeps
     // earlier sessions: Mods\SolastaDMMod\Logs\DmMod.log (moved to DmMod.old.log past 2 MB).

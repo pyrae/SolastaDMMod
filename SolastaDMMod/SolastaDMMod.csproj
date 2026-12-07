@@ -11,7 +11,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>SolastaDMMod</AssemblyName>
     <RootNamespace>SolastaDMMod</RootNamespace>
-    <Version>0.23.4</Version>
+    <Version>0.24.10</Version>
     <Nullable>disable</Nullable>
 
     <!-- Where Solasta is installed. Change this one line if the game moves. -->
@@ -35,8 +35,17 @@
       <HintPath>$(SolastaManaged)\UnityModManager\0Harmony.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="UnityEngine.JSONSerializeModule">
+      <HintPath>$(SolastaManaged)\UnityEngine.JSONSerializeModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="Unity.InputSystem">
       <HintPath>$(SolastaManaged)\Unity.InputSystem.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Unity.Addressables">
+      <!-- v0.24.0 monster looks (DmLooks): AssetReference for effects and shaders -->
+      <HintPath>$(SolastaManaged)\Unity.Addressables.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="Cinemachine">

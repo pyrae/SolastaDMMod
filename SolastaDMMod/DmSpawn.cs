@@ -121,6 +121,11 @@ internal static class DmSpawn
         yield break;
     }
 
+    // v0.24.3 Looks panel swap: one monster, at (or nearest free to) the spot, "No fight yet" outside combat
+    // (in combat it joins the fight). Every PC, same tick.
+    internal static void SpawnHere(string sender, string monsterName, int3 position, long encounterId, bool hidden) =>
+        Spawn(sender, monsterName, new List<int3> { position }, true, encounterId, SurpriseMode.NoFightYet, 1, hidden);
+
     private static void Spawn(
         string sender, string monsterName, List<int3> cells, bool exactCells, long encounterId, SurpriseMode mode, int count, bool hidden)
     {
@@ -214,6 +219,11 @@ internal static class DmSpawn
             character.RefreshActionPerformances();
             characterService.RevealCharacter(character);
             placed.Add(character);
+        }
+
+        if (placed.Count > 0)
+        {
+            DmLooksPanel.LastPlaced = placed[placed.Count - 1].Guid;   // v0.24.3 Looks panel
         }
 
         if (placed.Count == 0)

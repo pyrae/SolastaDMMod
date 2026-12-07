@@ -19,14 +19,14 @@ namespace SolastaDMMod;
 internal static class DmKeys
 {
     // A DM menu text box has the keyboard (IMGUI keyboard focus while the menu is open).
-    internal static bool Typing => DmSpawnMenu.IsOpen && GUIUtility.keyboardControl != 0;
+    internal static bool Typing => (DmSpawnMenu.IsOpen || DmPlayerMenu.IsOpen) && GUIUtility.keyboardControl != 0;
 
     private static int _escFrame = -10;
 
     // A DM tool or the DM menu would take an Esc pressed now.
     private static bool WantsEsc =>
         DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmControl.IsTargeting
-        || DmItems.IsTargeting || DmTurns.IsTargeting || DmHide.IsTargeting || DmSideline.IsTargeting
+        || DmItems.IsTargeting || DmTurns.IsTargeting || DmHide.IsTargeting || DmSideline.IsTargeting || DmNotes.IsTargeting || DmLooksPanel.IsTargeting
         || DmSpawnMenu.CoversMap || (DmSpawnMenu.IsOpen && DmMonitor.MouseOnMonitor);
 
     // Every frame, before the DM tools handle Esc (they cancel in their own Update).

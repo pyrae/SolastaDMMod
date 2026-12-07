@@ -56,7 +56,12 @@ internal sealed class DmNetwork : IOnEventCallback
         RollDice = 31,
         RollClear = 32,
         TimeSkip = 33,      // v0.23.0 advance time (DmTime)
-        CueBanner = 34      // v0.23.0 players' banner text for a DM-cue pause (DmCues) - display only
+        CueBanner = 34,     // v0.23.0 players' banner text for a DM-cue pause (DmCues) - display only
+        NoteAdd = 35,       // v0.24.0 map notes (DmNotes) - applied on arrival, same order on every PC
+        NoteEdit = 36,
+        NoteDelete = 37,
+        LookLive = 38,      // v0.24.3 Looks panel: one monster's live look - display only, applied on arrival
+        LookSave = 39       // v0.24.3 Looks panel: make a saved monster (+ swap) - game state, on a tick
     }
 
     private static readonly DmNetwork Instance = new();
@@ -152,6 +157,31 @@ internal sealed class DmNetwork : IOnEventCallback
                 return;
             }
 
+            // Map notes (v0.24.0): change only the notes variable - applied on arrival, from any PC.
+            if (command == DmCommand.NoteAdd)
+            {
+                DmNotes.OnAdd(sender, (string)data[3], (string)data[4], (int[])data[5], (long)data[6], (string)data[7], (int)data[8], (string)data[9]);
+                return;
+            }
+
+            if (command == DmCommand.NoteEdit)
+            {
+                DmNotes.OnEdit(sender, (string)data[3], (string)data[4], (int)data[5]);
+                return;
+            }
+
+            if (command == DmCommand.NoteDelete)
+            {
+                DmNotes.OnDelete(sender, (string)data[3]);
+                return;
+            }
+
+            if (command == DmCommand.LookLive)
+            {
+                DmLooksLive.OnSet(sender, (string)data[3], (string)data[4]);
+                return;
+            }
+
             // Players' votes (v0.21.1) change nothing in the game - counted at once, from any PC.
             if (command == DmCommand.Vote)
             {
@@ -202,6 +232,7 @@ internal sealed class DmNetwork : IOnEventCallback
                 DmCommand.RollDice => DmRolls.DiceAsync(sender, (string)data[3], (int[])data[4], (int)data[5], (int)data[6], data.Length > 7 ? (int)data[7] : 0),
                 DmCommand.RollClear => DmRolls.ClearAsync(sender, (int)data[3]),
                 DmCommand.TimeSkip => DmTime.SkipAsync(sender, (int)data[3]),
+                DmCommand.LookSave => DmLooksPanel.SaveAsync(sender, (string)data[3], (string)data[4], (string)data[5], (long)data[6], (bool)data[7]),
                 _ => null
             };
 

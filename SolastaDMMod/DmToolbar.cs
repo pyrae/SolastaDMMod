@@ -35,6 +35,12 @@ internal static class DmToolbar
             return true;
         }
 
+        // Map note boxes (v0.24.0, every PC): clicking a box shows its text, not a move.
+        if (DmNotes.IsMouseOver())
+        {
+            return true;
+        }
+
         // Players' PC Menu (v0.22.0, players' PCs only): clicks there stay off the game too.
         if (DmPlayerMenu.IsMouseOver())
         {

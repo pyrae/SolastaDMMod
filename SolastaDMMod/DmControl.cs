@@ -840,6 +840,9 @@ internal static class DmControl
         yield break;
     }
 
+    // v0.24.7: the surprise choice's "No fight - make them wary" uses the same tested release (whole group).
+    internal static void MakeWary(string sender, ulong id) => Release(sender, id.ToString(CultureInfo.InvariantCulture), ReleaseWary, 0, AfterAiFinishes);
+
     internal static IEnumerator ReleaseAsync(string sender, string id, int side, int playerId, int turnAfter)
     {
         try

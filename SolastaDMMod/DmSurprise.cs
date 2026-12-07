@@ -30,7 +30,8 @@ internal static class DmSurprise
         LetGameDecide = 0,
         NobodySurprised = 1,
         PartySurprised = 2,
-        MonstersSurprised = 3
+        MonstersSurprised = 3,
+        NoFightWary = 4         // v0.24.7 (Pyrae 12-07): the group turns wary (Control's Wary) - no fight
     }
 
     // Pending choice (same on every PC)
@@ -267,6 +268,13 @@ internal static class DmSurprise
             RequestChoice(Choice.LetGameDecide);
         }
 
+        GUILayout.Space(16);
+
+        if (GUILayout.Button("No fight - make them wary", buttonStyle, GUILayout.Width(300), GUILayout.Height(40)))
+        {
+            RequestChoice(Choice.NoFightWary);
+        }
+
         GUI.enabled = true;
         GUILayout.FlexibleSpace();
         GUILayout.EndHorizontal();
@@ -298,13 +306,43 @@ internal static class DmSurprise
     internal static void Apply(string sender, Choice choice)
     {
         Pending = false;
-        var startsFight = choice != Choice.LetGameDecide;
+        var startsFight = choice != Choice.LetGameDecide && choice != Choice.NoFightWary;
 
         // Starting the fight now: commands held during the pause (monsters walking up) are stale.
         DmPause.ResumeAfter("surprise choice", sendHeld: !startsFight);
         Main.Log($"SURPRISE: {sender} chose {choice}");
 
         var battle = ServiceRepository.GetService<IGameLocationBattleService>();
+
+        if (choice == Choice.NoFightWary)
+        {
+            // Its own attack (if that's what was held) is dropped and stopped; then the whole group
+            // turns wary the same way Control -> Release -> Wary does. "Make hostile" in Control's
+            // Neutral groups starts the fight later.
+            var spotter = Find(_monsterId);
+
+            if (spotter != null)
+            {
+                try
+                {
+                    ServiceRepository.GetService<IGameLocationActionService>()?.StopCharacterActions(spotter, CharacterAction.InterruptionType.Abort);
+                }
+                catch (Exception ex)
+                {
+                    Main.Log($"Surprise: could not stop {spotter.Name}: {ex.Message}");
+                }
+
+                DmControl.MakeWary(sender, _monsterId);
+            }
+
+            if (DmNetwork.IsHost)
+            {
+                DmOverlay.Show("No fight - they're wary now (Control tab -> Make hostile to start the fight).");
+            }
+
+            Clear();
+            return;
+        }
 
         if (choice == Choice.LetGameDecide)
         {
@@ -443,5 +481,86 @@ internal static class DmSurpriseHoldFightStartPatch
             Main.Log("Surprise hold failed (letting the fight start): " + ex);
             return true;
         }
+    }
+}
+
+// v0.24.8 (Pyrae 12-07): after "No fight - make them wary" the monster still made ONE attack outside
+// combat (combat log 06:50: "LookTest Kobold attacks Grenn with Poisonous Spine") - its AI had already
+// picked the attack while it was hostile. Outside combat, a computer-run monster that is NOT on the enemy
+// side (wary / neutral) never attacks a party member: the attack does nothing and ends at once (so the
+// AI isn't left waiting). If the party attacks a wary group, it turns hostile and fights back as before.
+// Same on every PC (actions and sides are in lockstep).
+[HarmonyPatch]
+internal static class DmNoFightAttackGuardPatch
+{
+    private static void Prepare(System.Reflection.MethodBase original)
+    {
+        if (original != null)
+        {
+            Main.Log($"No fight guard: watching {original.DeclaringType?.Name}.{original.Name}");
+        }
+    }
+
+    private static System.Collections.Generic.IEnumerable<System.Reflection.MethodBase> TargetMethods()
+    {
+        yield return AccessTools.Method(typeof(CharacterActionAttack), "ExecuteImpl");
+        yield return AccessTools.Method(typeof(CharacterActionCharge), "ExecuteImpl");
+    }
+
+    // v0.24.10: must run BEFORE Unfinished Business's prefix - UB replaces CharacterActionAttack.ExecuteImpl
+    // with its own copy (its prefix returns false), and a prefix after that never runs (v0.24.8/9 tests:
+    // no guard log line at all).
+    [HarmonyPriority(Priority.First)]
+    private static bool Prefix(CharacterAction __instance, ref IEnumerator __result)
+    {
+        try
+        {
+            var attacker = __instance.ActingCharacter;
+            var battle = ServiceRepository.GetService<IGameLocationBattleService>();
+
+            if (attacker?.RulesetCharacter == null || battle == null || battle.IsBattleInProgress
+                || (ServiceRepository.GetService<IPlayerControllerService>()?.IsHumanControlled(attacker) ?? false))
+            {
+                return true;
+            }
+
+            var characters = ServiceRepository.GetService<IGameLocationCharacterService>();
+            var targets = __instance.ActionParams?.TargetCharacters;
+
+            if (targets == null || !targets.Any(t => t != null && characters.PartyHasCharacter(t, checkGuest: true)))
+            {
+                return true;
+            }
+
+            // v0.24.9: not only by side (v0.24.8 used the side alone and the attack still went
+            // through, with no log line) - also the wary mark and the neutral faction, unless the
+            // party attacked them.
+            var faction = attacker.RulesetCharacter.CurrentFaction?.Name ?? "none";
+            var wary = DmControl.IsWary(attacker);
+            var peaceful = !attacker.IsAggressedByPlayers
+                           && (attacker.Side != RuleDefinitions.Side.Enemy || wary || faction == "NeutralMonsters");
+            var what = $"{attacker.Name} (side {attacker.Side}, faction {faction}, wary {wary}, attacked by party {attacker.IsAggressedByPlayers}, "
+                       + $"battle starting {battle.BattleWillStartSoon}) attacks {string.Join(", ", targets.Where(t => t != null).Select(t => t.Name))} outside combat";
+
+            if (!peaceful)
+            {
+                Main.Log("Attack outside combat allowed: " + what);
+                return true;
+            }
+
+            Main.Log("No fight: " + what + " - stopped.");
+            __result = Nothing();
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Main.Log("No fight guard failed (attack allowed): " + ex.Message);
+            return true;
+        }
+    }
+
+    private static IEnumerator Nothing()
+    {
+        yield break;
     }
 }
