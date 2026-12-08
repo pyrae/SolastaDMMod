@@ -1,10 +1,21 @@
 # Solasta DM Mod
 
-A Unity Mod Manager mod for *Solasta: Crown of the Magister* that adds live-DM tools
-(pause, spawn monsters, add items) that stay in sync in multiplayer.
+A mod for *Solasta: Crown of the Magister* that lets one person run a multiplayer game as a live Dungeon Master (DM).
 
-Requires: Unity Mod Manager 0.24.0–0.27.10 and Unfinished Business (UB).
+## What it does
 
-## Build
-Open `SolastaDMMod.sln` in Visual Studio 2022 and build. The build installs the mod into
-`<Solasta>\Mods\SolastaDMMod\` (game path is set in `SolastaDMMod.csproj`).
+**For the DM:** spawn any monster, change a monster's look and stats, cast spells from nowhere, spring traps, teleport characters, play monsters yourself, give and take items, roll checks for the heroes, move time forward, put notes and marks on the map, run road encounters, pause the game, see through the fog, choose who is surprised, DM cues and a combat log file.
+
+**For players:** the PC Menu for rolls, notes and marks, and the game clock, plus voting on travel, encounters and rests.
+
+## Download it
+
+Download the newest release from the [Releases page](https://github.com/pyrae/SolastaDMMod/releases):
+- the **Setup** download (recommended);
+- or the **Manual-Install** download.
+
+Everyone in the group needs the same version. You also need Solasta with all of its DLCs. The downloads include Unity Mod Manager 0.27.10 and Unfinished Business.
+
+## Documentation
+
+The [wiki](https://github.com/pyrae/SolastaDMMod/wiki) has getting-started guides for players and DMs, every tool explained, and pages for developers, including building from source.
