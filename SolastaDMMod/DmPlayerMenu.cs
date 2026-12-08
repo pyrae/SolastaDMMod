@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.Linq;
 using HarmonyLib;
@@ -246,17 +246,14 @@ internal static class DmPlayerMenu
             e.Use();
         }
 
-        var grip = new Rect(_window.xMax - 22f, _window.yMax - 22f, 20f, 20f);
-
-        if (e.type == EventType.MouseDown && e.button == 0 && grip.Contains(e.mousePosition))
+        if (DmGrip.Pressed(e, _window))
         {
             _resizing = true;
-            e.Use();
         }
 
         GUILayout.BeginArea(new Rect(_window.x + 12f, _window.y + TitleHeight + 8f, _window.width - 24f, _window.height - TitleHeight - 18f));
 
-        _tab = GUILayout.Toolbar(_tab, new[] { "Rolls", "Notes", "Settings" }, _bigButton, GUILayout.Width(450), GUILayout.Height(36));
+        _tab = GUILayout.Toolbar(_tab, new[] { "Rolls", "Notes/Marks", "Settings" }, _bigButton, GUILayout.Width(520), GUILayout.Height(36));
         GUILayout.Space(8);
 
         _scroll = GUILayout.BeginScrollView(_scroll, GUILayout.ExpandHeight(true));
@@ -278,10 +275,10 @@ internal static class DmPlayerMenu
         }
 
         GUILayout.EndScrollView();
-        GUILayout.Space(18);   // keep clear of the resize grip
+        GUILayout.Space(DmGrip.Size + 4);   // keep clear of the resize corner
         GUILayout.EndArea();
 
-        GUI.Label(grip, "◢", _grip);
+        DmGrip.Draw(_window);
 
         // Clicks inside the menu stay in the menu.
         if (e.isMouse && _window.Contains(e.mousePosition))

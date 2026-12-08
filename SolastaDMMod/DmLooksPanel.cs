@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
@@ -71,7 +71,7 @@ internal static class DmLooksPanel
         _clickReady = false;
         _reopenMenu = DmNetwork.IsHost && DmSpawnMenu.CoversMap;
         DmSpawnMenu.CloseForMap();
-        DmOverlay.Show("Looks: click the monster to adjust. Right-click or Esc to cancel.");
+        DmOverlay.Show("Edit Spawn: click the monster to adjust. Right-click or Esc to cancel.");
     }
 
     private static void StopPicking(string why)
@@ -114,12 +114,12 @@ internal static class DmLooksPanel
 
         if (monster == null)
         {
-            DmOverlay.Show("Looks: click a monster (not a party member). Right-click or Esc to cancel.");
+            DmOverlay.Show("Edit Spawn: click a monster (not a party member). Right-click or Esc to cancel.");
             return true;
         }
 
         Target = monster.Guid;
-        StopPicking($"Looks: adjusting {monster.Name}.");
+        StopPicking($"Edit Spawn: adjusting {monster.Name}.");
         return true;
     }
 
@@ -130,7 +130,7 @@ internal static class DmLooksPanel
             return false;
         }
 
-        StopPicking("Looks: picking cancelled.");
+        StopPicking("Edit Spawn: picking cancelled.");
         return true;
     }
 
@@ -151,12 +151,12 @@ internal static class DmLooksPanel
 
             if (Input.GetKeyDown(KeyCode.Escape))
             {
-                StopPicking("Looks: picking cancelled.");
+                StopPicking("Edit Spawn: picking cancelled.");
             }
         }
 
         // Live changes go out at most 4 times a second while a slider moves.
-        if (_dirty && Time.unscaledTime - _lastSend > 0.25f && Target != 0)
+        if (_dirty && Time.unscaledTime - _lastSend > 0.25f && Target != 0 && _editing == null)
         {
             _dirty = false;
             _lastSend = Time.unscaledTime;
@@ -184,13 +184,13 @@ internal static class DmLooksPanel
     {
         if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost)
         {
-            GUILayout.Label("Looks: only the DM, in a multiplayer game.", labelStyle);
+            GUILayout.Label("Edit Spawn: only the DM, in a multiplayer game.", labelStyle);
             return;
         }
 
         if (Gui.GameLocation == null)
         {
-            GUILayout.Label("Looks: works on a map (not the campaign map).", labelStyle);
+            GUILayout.Label("Edit Spawn: works on a map (not the campaign map).", labelStyle);
             return;
         }
 
@@ -198,6 +198,22 @@ internal static class DmLooksPanel
         _colorButtonOn ??= new GUIStyle(_colorButton) { fontStyle = FontStyle.Bold };
         _darkText ??= DarkText(_colorButton);
         _darkTextOn ??= DarkText(_colorButtonOn);
+
+        // v0.25.0 Edit Spawn (Pyrae 12-07): editing a saved monster needs no placed monster.
+        var editingDef = _editing != null ? DatabaseRepository.GetDatabase<MonsterDefinition>().GetElement(_editing, allowFail: true) : null;
+
+        if (_editing != null && editingDef == null)
+        {
+            _editing = null;
+        }
+
+        if (editingDef != null)
+        {
+            GUILayout.Label($"EDITING SAVED MONSTER: {Gui.Localize(editingDef.GuiPresentation.Title)}  - fix it and click Save changes "
+                            + "(copies on this map are replaced with the fixed one; older saves keep their version)", labelStyle);
+            DrawBody(labelStyle, buttonStyle, null, null, editingDef);
+            return;
+        }
 
         var character = FindCharacter(Target);
 
@@ -240,6 +256,9 @@ internal static class DmLooksPanel
                 GUILayout.Label(_message, labelStyle);
             }
 
+            _savedScroll = GUILayout.BeginScrollView(_savedScroll);
+            DrawSavedList(labelStyle);
+            GUILayout.EndScrollView();
             return;
         }
 
@@ -248,11 +267,74 @@ internal static class DmLooksPanel
             LoadFrom(monster);
         }
 
+        DrawBody(labelStyle, buttonStyle, character, monster, null);
+    }
+
+    private static Vector2 _savedScroll;
+    private static string _editing;   // v0.25.0: internal name of the saved monster being edited
+
+    // The saved monsters of this campaign, each with an Edit button.
+    private static void DrawSavedList(GUIStyle labelStyle)
+    {
+        var campaign = ServiceRepository.GetService<ISessionService>()?.Session?.UserCampaign;
+        var saved = campaign?.UserMonsters.Where(u => u.InternalName.StartsWith("DmLook_", StringComparison.Ordinal)).ToList();
+
+        GUILayout.Space(10);
+        GUILayout.Label(saved == null || saved.Count == 0
+            ? "SAVED MONSTERS: none yet for this campaign."
+            : "SAVED MONSTERS (this campaign, also in Spawn mobs):", labelStyle);
+
+        if (saved == null)
+        {
+            return;
+        }
+
+        foreach (var u in saved)
+        {
+            GUILayout.BeginHorizontal();
+
+            if (GUILayout.Button("Edit", DmSpawnMenu.SmallButtonStyle, GUILayout.Width(80), GUILayout.Height(28)))
+            {
+                StartEdit(u.InternalName);
+            }
+
+            GUILayout.Label("  " + u.Title, labelStyle);
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+        }
+    }
+
+    private static void StartEdit(string internalName)
+    {
+        var def = DatabaseRepository.GetDatabase<MonsterDefinition>().GetElement(internalName, allowFail: true);
+
+        if (def == null)
+        {
+            _message = "That saved monster isn't in the game any more.";
+            return;
+        }
+
+        _editing = internalName;
+        _dirty = false;
+        _message = string.Empty;
+        LoadFromDefinition(def, DmLooks.LookFor(def));
+        _loadedFor = ulong.MaxValue;   // back to adjusting later: reload the placed monster's values
+        Main.Log($"Edit Spawn: editing saved monster {internalName}.");
+    }
+
+    // The look + stats + save part of the panel. Adjusting a placed monster: character/monster set;
+    // editing a saved monster: editingDef set.
+    private static void DrawBody(GUIStyle labelStyle, GUIStyle buttonStyle, GameLocationCharacter character, RulesetCharacterMonster monster,
+        MonsterDefinition editingDef)
+    {
+        var editing = editingDef != null;
         _scroll = GUILayout.BeginScrollView(_scroll);
 
         // LOOK ---------------------------------------------------------------------------------------
         GUILayout.Space(4);
-        GUILayout.Label("LOOK  - changes show on every PC right away (looks only, no rules)", labelStyle);
+        GUILayout.Label(editing
+            ? "LOOK  - shows on this monster after Save changes"
+            : "LOOK  - changes show on every PC right away (looks only, no rules)", labelStyle);
 
         GUILayout.BeginHorizontal();
         GUILayout.Label("Size", labelStyle, GUILayout.Width(90));
@@ -346,7 +428,7 @@ internal static class DmLooksPanel
 
         GUILayout.BeginHorizontal();
 
-        if (GUILayout.Button("Back to its normal look", DmSpawnMenu.SmallButtonStyle, GUILayout.Width(220), GUILayout.Height(30)))
+        if (!editing && GUILayout.Button("Back to its normal look", DmSpawnMenu.SmallButtonStyle, GUILayout.Width(220), GUILayout.Height(30)))
         {
             _look = Clone(DmLooks.LookFor(monster.MonsterDefinition)) ?? new DmLooks.Look();
             _dirty = false;
@@ -359,7 +441,9 @@ internal static class DmLooksPanel
 
         // SAVE ---------------------------------------------------------------------------------------
         GUILayout.Space(12);
-        GUILayout.Label("SAVE AS A NEW MONSTER  - with these stats; it then replaces the monster you adjusted, in the same spot", labelStyle);
+        GUILayout.Label(editing
+            ? "STATS"
+            : "SAVE AS A NEW MONSTER  - with these stats; it then replaces the monster you adjusted, in the same spot", labelStyle);
 
         GUILayout.BeginHorizontal();
         GUILayout.Label("Name", labelStyle, GUILayout.Width(90));
@@ -407,6 +491,8 @@ internal static class DmLooksPanel
         GUILayout.BeginHorizontal();
         GUILayout.Label("Grid size", labelStyle, GUILayout.Width(90));
 
+        GUI.enabled = !editing;   // v0.25.0: a saved monster's grid size can't change (copies on maps would end up in walls)
+
         foreach (var g in Grids)
         {
             var on = string.Equals(_grid, g, StringComparison.OrdinalIgnoreCase);
@@ -417,14 +503,30 @@ internal static class DmLooksPanel
             }
         }
 
-        GUILayout.Label("  Tiny/Small/Medium = 1 square, Large 2x2, Huge 3x3, Gargantuan 4x4", labelStyle);
+        GUI.enabled = true;
+        GUILayout.Label(editing
+            ? "  Grid size can't change on a saved monster - place it and save as a new one for that."
+            : "  Tiny/Small/Medium = 1 square, Large 2x2, Huge 3x3, Gargantuan 4x4", labelStyle);
         GUILayout.FlexibleSpace();
         GUILayout.EndHorizontal();
 
         GUILayout.Space(6);
         GUILayout.BeginHorizontal();
 
-        if (GUILayout.Button($"Save look as \"{(_name.Trim().Length > 0 ? _name.Trim() : "...")}\"", buttonStyle, GUILayout.Width(380), GUILayout.Height(34)))
+        if (editing)
+        {
+            if (GUILayout.Button("Save changes", buttonStyle, GUILayout.Width(220), GUILayout.Height(34)))
+            {
+                _message = SaveChanges(editingDef);
+            }
+
+            if (GUILayout.Button("Cancel", buttonStyle, GUILayout.Width(120), GUILayout.Height(34)))
+            {
+                _editing = null;
+                _message = string.Empty;
+            }
+        }
+        else if (GUILayout.Button($"Save look as \"{(_name.Trim().Length > 0 ? _name.Trim() : "...")}\"", buttonStyle, GUILayout.Width(380), GUILayout.Height(34)))
         {
             _message = Save(character, monster);
         }
@@ -433,13 +535,7 @@ internal static class DmLooksPanel
         GUILayout.FlexibleSpace();
         GUILayout.EndHorizontal();
 
-        var saved = DmLooksStore.Names();
-
-        if (saved.Count > 0)
-        {
-            GUILayout.Label("Saved for this campaign (in Spawn mobs): " + string.Join(", ", saved), labelStyle);
-        }
-
+        DrawSavedList(labelStyle);
         GUILayout.EndScrollView();
     }
 
@@ -472,9 +568,12 @@ internal static class DmLooksPanel
         _loadedFor = Target;
         _dirty = false;
         _message = string.Empty;
-        _look = Clone(DmLooks.EffectiveLook(monster)) ?? new DmLooks.Look();
+        LoadFromDefinition(monster.MonsterDefinition, DmLooks.EffectiveLook(monster));
+    }
 
-        var def = monster.MonsterDefinition;
+    private static void LoadFromDefinition(MonsterDefinition def, DmLooks.Look look)
+    {
+        _look = Clone(look) ?? new DmLooks.Look();
         var title = Gui.Localize(def.GuiPresentation.Title);
         _name = title;
         _hp = def.StandardHitPoints.ToString(CultureInfo.InvariantCulture);
@@ -509,6 +608,12 @@ internal static class DmLooksPanel
 
         _baseGrid = def.SizeDefinition != null ? def.SizeDefinition.Name : "Medium";
         _grid = Grids.FirstOrDefault(g => string.Equals(g, _baseGrid, StringComparison.OrdinalIgnoreCase)) ?? _baseGrid;
+    }
+
+    private static string DamageText(MonsterAttackDefinition attack)
+    {
+        var d = attack?.EffectDescription?.EffectForms?.FirstOrDefault(f => f.FormType == EffectForm.EffectFormType.Damage)?.DamageForm;
+        return d == null ? "none" : DiceText(d.DiceNumber, d.DieType, d.BonusDamage);
     }
 
     private static string CrText(float cr) =>
@@ -596,6 +701,52 @@ internal static class DmLooksPanel
             return $"A saved monster named \"{title}\" already exists - pick another name.";
         }
 
+        var def = monster.MonsterDefinition;
+        var own = campaign.UserMonsters.FirstOrDefault(u => u.InternalName == def.Name);
+        UserMonster made;
+
+        if (own != null)
+        {
+            made = own.Clone();
+        }
+        else if (def.IsUserContent)
+        {
+            return "This one is a Dungeon Maker character, not a monster - saving from it isn't supported.";
+        }
+        else
+        {
+            made = UserMonster.CreateUserMonster(def.Name);
+        }
+
+        made.InternalName = internalName;
+        var look = Clone(_look);
+        // v0.25.0: compare with the base game monster's own size (saving from a saved Small kobold kept
+        // "Small" only if it differed from the kobold, so the new one went back to Medium).
+        var naturalGrid = made.ReferenceMonsterDefinition?.SizeDefinition?.Name ?? _baseGrid;
+        look.Grid = string.Equals(_grid, naturalGrid, StringComparison.OrdinalIgnoreCase) ? string.Empty : _grid;
+        var error = ApplyFields(made, title, look);
+
+        if (error != null)
+        {
+            return error;
+        }
+
+        var json = JsonUtility.ToJson(made);
+        var inBattle = ServiceRepository.GetService<IGameLocationBattleService>()?.IsBattleInProgress ?? false;
+        DmSpawnCounter++;
+
+        DmNetwork.Send(DmNetwork.DmCommand.LookSave, json, internalName, character.Guid.ToString(CultureInfo.InvariantCulture),
+            970000L + DmSpawnCounter, !inBattle);
+
+        return inBattle
+            ? $"Saving \"{title}\"... (in combat: not swapped - place it from Spawn mobs)"
+            : $"Saving \"{title}\" and swapping it in...";
+    }
+
+    // Checks the typed stats and writes them, the name and the look (with grid) into a custom monster.
+    // Returns an error to show, or null.
+    private static string ApplyFields(UserMonster made, string title, DmLooks.Look look)
+    {
         var hp = Int(_hp, 1, 999);
         var ac = Int(_ac, 1, 40);
 
@@ -618,30 +769,10 @@ internal static class DmLooksPanel
             abilities[i] = v.Value;
         }
 
-        var def = monster.MonsterDefinition;
-        var own = campaign.UserMonsters.FirstOrDefault(u => u.InternalName == def.Name);
-        UserMonster made;
-
-        if (own != null)
-        {
-            made = own.Clone();
-        }
-        else if (def.IsUserContent)
-        {
-            return "This one is a Dungeon Maker character, not a monster - saving from it isn't supported.";
-        }
-        else
-        {
-            made = UserMonster.CreateUserMonster(def.Name);
-        }
-
-        made.InternalName = internalName;
         made.DungeonMakerVersion = 7;
         Override(made, "Title");
         made.Title = title;
 
-        var look = Clone(_look);
-        look.Grid = string.Equals(_grid, _baseGrid, StringComparison.OrdinalIgnoreCase) ? string.Empty : _grid;
         var tag = DmLooks.ToTag(look);
         var description = Regex.Replace(made.Description ?? string.Empty, @"\[\s*look\s*:[^\]]*\]", string.Empty).Trim();
         Override(made, "Description");
@@ -677,39 +808,185 @@ internal static class DmLooksPanel
 
             attack.ToHitBonus = toHit.Value;
 
-            if (!row.HasDamage)
+            // v0.25.1: Unfinished Business builds a custom monster's attack from the base game's attack
+            // unless "AttackN" is marked as changed (its CreateMonsterDefinition patch, there to keep
+            // effects like knocking prone), so typed to-hit/damage never reached the game. Mark the
+            // attack as changed only when it differs from the base monster's attack.
+            var baseAttack = made.ReferenceMonsterDefinition != null && i < made.ReferenceMonsterDefinition.AttackIterations.Count
+                ? made.ReferenceMonsterDefinition.AttackIterations[i].MonsterAttackDefinition
+                : null;
+            var changed = baseAttack == null || baseAttack.ToHitBonus != toHit.Value;
+
+            if (row.HasDamage)
             {
-                continue;
+                if (!TryDice(row.Damage, out var count, out var die, out var bonus))
+                {
+                    return $"Attack {i + 1}: damage must look like 1d4+2.";
+                }
+
+                var form = attack.EffectDescription?.EffectForms?.FirstOrDefault(f => f.FormType == UserContentDefinitions.EffectFormType.Damage);
+
+                if (form != null)
+                {
+                    form.DiceNumber = count;
+                    form.DieType = die;
+                    form.BonusDamage = bonus;
+                }
+
+                var baseDamage = baseAttack?.EffectDescription?.EffectForms?.FirstOrDefault(f => f.FormType == EffectForm.EffectFormType.Damage)?.DamageForm;
+                changed |= baseDamage == null || baseDamage.DiceNumber != count || baseDamage.DieType != die || baseDamage.BonusDamage != bonus;
             }
 
-            if (!TryDice(row.Damage, out var count, out var die, out var bonus))
+            if (changed)
             {
-                return $"Attack {i + 1}: damage must look like 1d4+2.";
-            }
-
-            var form = attack.EffectDescription?.EffectForms?.FirstOrDefault(f => f.FormType == UserContentDefinitions.EffectFormType.Damage);
-
-            if (form != null)
-            {
-                form.DiceNumber = count;
-                form.DieType = die;
-                form.BonusDamage = bonus;
+                Override(made, "Attack" + (i + 1));
             }
         }
 
-        var json = JsonUtility.ToJson(made);
-        var inBattle = ServiceRepository.GetService<IGameLocationBattleService>()?.IsBattleInProgress ?? false;
-        DmSpawnCounter++;
-
-        DmNetwork.Send(DmNetwork.DmCommand.LookSave, json, internalName, character.Guid.ToString(CultureInfo.InvariantCulture),
-            970000L + DmSpawnCounter, !inBattle);
-
-        return inBattle
-            ? $"Saving \"{title}\"... (in combat: not swapped - place it from Spawn mobs)"
-            : $"Saving \"{title}\" and swapping it in...";
+        return null;
     }
 
     private static long DmSpawnCounter;
+
+    // v0.25.1: bumped on every Save changes so the Spawn mobs list rebuilds (same names and count,
+    // so it kept showing the old hit points).
+    internal static int EditVersion;
+
+    // v0.25.0 Edit Spawn: same name, fixed stats/look; copies on this map are replaced on every PC.
+    private static string SaveChanges(MonsterDefinition def)
+    {
+        var campaign = ServiceRepository.GetService<ISessionService>()?.Session?.UserCampaign;
+        var own = campaign?.UserMonsters.FirstOrDefault(u => u.InternalName == def.Name);
+
+        if (own == null)
+        {
+            return "That saved monster isn't in this campaign.";
+        }
+
+        var title = _name.Trim();
+
+        if (title.Length == 0)
+        {
+            return "Type a name first.";
+        }
+
+        var made = own.Clone();
+        made.InternalName = def.Name;
+        var look = Clone(_look);
+        look.Grid = DmLooks.LookFor(def)?.Grid ?? string.Empty;   // grid size stays as it was
+        var error = ApplyFields(made, title, look);
+
+        if (error != null)
+        {
+            return error;
+        }
+
+        var inBattle = ServiceRepository.GetService<IGameLocationBattleService>()?.IsBattleInProgress ?? false;
+        DmSpawnCounter++;
+        DmNetwork.Send(DmNetwork.DmCommand.LookEdit, JsonUtility.ToJson(made), def.Name, 980000L + DmSpawnCounter * 100L, !inBattle);
+        _editing = null;
+
+        return inBattle
+            ? $"Saved changes to \"{title}\". In combat: copies on the map keep the old version; new ones get the fix."
+            : $"Saved changes to \"{title}\" - copies on this map are being replaced.";
+    }
+
+    // Every PC, same tick: replace the saved monster with the fixed one, then the copies on this map.
+    internal static IEnumerator EditAsync(string sender, string json, string internalName, long encounterBase, bool swap)
+    {
+        try
+        {
+            var session = ServiceRepository.GetService<ISessionService>()?.Session;
+            var campaign = session?.UserCampaign;
+            var index = campaign?.UserMonsters.FindIndex(u => u.InternalName == internalName) ?? -1;
+
+            if (index < 0)
+            {
+                Main.Log($"Edit Spawn: {internalName} from {sender} - not in this campaign, skipped.");
+                yield break;
+            }
+
+            var made = JsonUtility.FromJson<UserMonster>(json);
+
+            if (made == null)
+            {
+                Main.Log($"Edit Spawn: {internalName}: couldn't read the changes.");
+                yield break;
+            }
+
+            made.InternalName = internalName;
+            var removed = new List<string>();
+            made.PostLoadJson(out _, out _, removed);
+
+            if (made.ReferenceMonsterDefinition == null)
+            {
+                Main.Log($"Edit Spawn: {internalName}: its base monster '{made.ReferenceDefinition}' isn't in the game - not changed.");
+                yield break;
+            }
+
+            campaign.UnloadUserMonster(campaign.UserMonsters[index]);
+            campaign.UserMonsters[index] = made;
+            campaign.LoadUserMonster(made, index);
+            ForgetSavedCampaignCopy(session);
+            EditVersion++;
+            var built = DatabaseRepository.GetDatabase<MonsterDefinition>().GetElement(internalName, allowFail: true);
+            Main.Log($"Edit Spawn: {internalName} '{made.Title}' changed by {sender}: in the game now hit points {built?.StandardHitPoints}, armor class {built?.ArmorClass}, "
+                + $"attacks {(built == null ? "?" : string.Join("; ", built.AttackIterations.Select(a => $"{a.MonsterAttackDefinition?.Name} to-hit {a.MonsterAttackDefinition?.ToHitBonus} damage {DamageText(a.MonsterAttackDefinition)}")))}"
+                + $" (changed attacks: {string.Join(",", made.OverridenAttributes.Where(o => o.StartsWith("Attack", StringComparison.Ordinal)))}).");
+
+            if (DmNetwork.IsHost)
+            {
+                DmLooksStore.Save(campaign, internalName, json);
+            }
+
+            if (!swap)
+            {
+                if (DmNetwork.IsHost)
+                {
+                    DmOverlay.Show($"\"{made.Title}\" saved. Copies on the map keep the old version (combat).");
+                }
+
+                yield break;
+            }
+
+            var copies = ServiceRepository.GetService<IGameLocationCharacterService>()?.AllValidEntities
+                .OfType<GameLocationCharacter>()
+                .Where(c => c.RulesetCharacter is RulesetCharacterMonster m && m.MonsterDefinition != null && m.MonsterDefinition.Name == internalName)
+                .ToList() ?? new List<GameLocationCharacter>();
+            var characters = ServiceRepository.GetService<IGameLocationCharacterService>();
+            var k = 0;
+
+            foreach (var old in copies)
+            {
+                var position = old.LocationPosition;
+                var hidden = old.Stealthy;
+                var wary = DmControl.IsWary(old);
+                DmLooksLive.Forget(old.Guid);
+                characters.KillCharacter(old, dropLoot: false, removeBody: true, forceRemove: true, considerDead: false);
+                LastPlaced = 0;
+                DmSpawn.SpawnHere(sender, internalName, position, encounterBase + k++, hidden);
+
+                if (wary && LastPlaced != 0)
+                {
+                    DmControl.MakeWary(sender, LastPlaced);
+                }
+            }
+
+            Main.Log($"Edit Spawn: replaced {copies.Count} cop{(copies.Count == 1 ? "y" : "ies")} of {internalName} on this map.");
+
+            if (DmNetwork.IsHost)
+            {
+                DmOverlay.Show($"\"{made.Title}\" saved - {copies.Count} on this map replaced with the fixed one.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Main.Log("Edit Spawn: saving changes failed: " + ex);
+            DmOverlay.Show("Edit Spawn: saving changes failed - see the mod log.");
+        }
+
+        yield break;
+    }
 
     private static void Override(UserContent content, string attribute)
     {
@@ -736,7 +1013,7 @@ internal static class DmLooksPanel
 
             if (!Define(campaign, internalName, json, "saved by " + sender))
             {
-                DmOverlay.Show($"Looks: saving {internalName} failed - see the mod log.");
+                DmOverlay.Show($"Edit Spawn: saving {internalName} failed - see the mod log.");
                 yield break;
             }
 
@@ -752,7 +1029,7 @@ internal static class DmLooksPanel
 
             if (!swap || !ulong.TryParse(targetText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id))
             {
-                DmOverlay.Show($"Looks: \"{title}\" saved - it's in Spawn mobs.");
+                DmOverlay.Show($"Edit Spawn: \"{title}\" saved - it's in Spawn mobs.");
                 yield break;
             }
 
@@ -760,7 +1037,7 @@ internal static class DmLooksPanel
 
             if (old == null)
             {
-                DmOverlay.Show($"Looks: \"{title}\" saved - the monster to swap is gone; place it from Spawn mobs.");
+                DmOverlay.Show($"Edit Spawn: \"{title}\" saved - the monster to swap is gone; place it from Spawn mobs.");
                 yield break;
             }
 
@@ -781,7 +1058,7 @@ internal static class DmLooksPanel
         catch (Exception ex)
         {
             Main.Log("Looks: save failed: " + ex);
-            DmOverlay.Show("Looks: saving failed - see the mod log.");
+            DmOverlay.Show("Edit Spawn: saving failed - see the mod log.");
         }
 
         yield break;

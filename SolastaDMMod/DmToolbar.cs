@@ -113,6 +113,11 @@ internal static class DmToolbar
         GUI.Box(_rect, string.Empty);
         GUI.Box(_rect, string.Empty);
 
+        if (DmGrip.Pressed(e, _rect))
+        {
+            _resizing = true;   // v0.25.0: 48 px corner, checked first
+        }
+
         // Title strip: drag to move.
         var title = new Rect(_rect.x, _rect.y, _rect.width, TitleHeight);
         GUI.Label(title, "DM  (drag to move)", _titleStyle);
@@ -126,7 +131,8 @@ internal static class DmToolbar
 
         // Four buttons side by side (three on the second monitor, where the DM menu is always
         // open); text size follows the button height.
-        var area = new Rect(_rect.x + 6, _rect.y + TitleHeight + 2, _rect.width - 12, _rect.height - TitleHeight - 8);
+        // v0.25.0: the buttons leave the 48 px resize corner free on the right.
+        var area = new Rect(_rect.x + 6, _rect.y + TitleHeight + 2, _rect.width - 12 - DmGrip.Size, _rect.height - TitleHeight - 8);
         var count = DmMonitor.UiOnMonitor ? 3 : 4;
         var third = (area.width - 6f * (count - 1)) / count;
         var first = 4 - count;   // slot 0 = DM menu, skipped on the second monitor
@@ -184,14 +190,7 @@ internal static class DmToolbar
         }
 
         // Resize grip, bottom-right corner.
-        var grip = new Rect(_rect.xMax - 18, _rect.yMax - 18, 16, 16);
-        GUI.Label(grip, "◢", _gripStyle);
-
-        if (e.type == EventType.MouseDown && e.button == 0 && grip.Contains(e.mousePosition))
-        {
-            _resizing = true;
-            e.Use();
-        }
+        DmGrip.Draw(_rect);
     }
 
     private static void DrawCombatRow()

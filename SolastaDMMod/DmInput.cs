@@ -1,3 +1,4 @@
+﻿using UnityEngine;
 using HarmonyLib;
 
 namespace SolastaDMMod;
@@ -85,4 +86,41 @@ internal static class DmInputMainPressPatch
 internal static class DmInputMainDragPatch
 {
     private static bool Prefix() => !(DmSpawnMenu.CoversMap || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmControl.IsTargeting || DmItems.IsTargeting || DmTurns.IsTargeting || DmHide.IsTargeting || DmSideline.IsTargeting || DmNotes.IsTargeting || DmLooksPanel.IsTargeting || DmToolbar.IsMouseOver());
+}
+
+// v0.25.1: on the campaign map a left-button drag pans the map (View.OnDragMainPointer tells the
+// camera before the cursor, so the cursor patch above didn't stop it). While placing a map note,
+// skip it so a drag draws the note's rectangle instead (Pyrae, 12-07: moving the mouse moved the map).
+//
+// Also (Pyrae, 12-07): after clicking in a DM menu text box, moving the mouse without a button held
+// moved the campaign map until he clicked the map - the game still thought the left button was held
+// down from the click in the box. A drag with the left button not held is now dropped and the
+// game's "button held" state cleared (logged, at most once every 5 s, to find out why it was stuck).
+[HarmonyPatch(typeof(View), "OnDragMainPointer")]
+internal static class DmInputViewDragPatch
+{
+    private static readonly AccessTools.FieldRef<View, bool> Armed = AccessTools.FieldRefAccess<View, bool>("primaryPointerArmed");
+    private static readonly AccessTools.FieldRef<View, bool> Dragged = AccessTools.FieldRefAccess<View, bool>("primaryPointerDragged");
+    private static float _nextLog;
+
+    private static bool Prefix(View __instance)
+    {
+        if (!Input.GetMouseButton(0))
+        {
+            Armed(__instance) = false;
+            Dragged(__instance) = false;
+
+            if (Time.unscaledTime >= _nextLog)
+            {
+                _nextLog = Time.unscaledTime + 5f;
+                Main.Log($"Stuck drag stopped: the game was moving the map with the left button not held "
+                    + $"(mouse on second monitor {DmMonitor.MouseOnMonitor}, DM menu open {DmSpawnMenu.IsOpen}, typing {DmKeys.Typing}, "
+                    + $"{(DmTravel.OnCampaignMap ? "campaign map" : "location")}).");
+            }
+
+            return false;
+        }
+
+        return !DmNotes.IsTargeting;
+    }
 }

@@ -61,7 +61,8 @@ internal sealed class DmNetwork : IOnEventCallback
         NoteEdit = 36,
         NoteDelete = 37,
         LookLive = 38,      // v0.24.3 Looks panel: one monster's live look - display only, applied on arrival
-        LookSave = 39       // v0.24.3 Looks panel: make a saved monster (+ swap) - game state, on a tick
+        LookSave = 39,      // v0.24.3 Looks panel: make a saved monster (+ swap) - game state, on a tick
+        LookEdit = 40       // v0.25.0 Edit Spawn: change a saved monster (+ replace copies on the map) - on a tick
     }
 
     private static readonly DmNetwork Instance = new();
@@ -160,7 +161,8 @@ internal sealed class DmNetwork : IOnEventCallback
             // Map notes (v0.24.0): change only the notes variable - applied on arrival, from any PC.
             if (command == DmCommand.NoteAdd)
             {
-                DmNotes.OnAdd(sender, (string)data[3], (string)data[4], (int[])data[5], (long)data[6], (string)data[7], (int)data[8], (string)data[9]);
+                DmNotes.OnAdd(sender, (string)data[3], (string)data[4], (int[])data[5], (long)data[6], (string)data[7], (int)data[8], (string)data[9],
+                    data.Length > 10 ? data[10] as int[] : null, data.Length > 11 ? data[11] as float[] : null);
                 return;
             }
 
@@ -232,6 +234,7 @@ internal sealed class DmNetwork : IOnEventCallback
                 DmCommand.RollDice => DmRolls.DiceAsync(sender, (string)data[3], (int[])data[4], (int)data[5], (int)data[6], data.Length > 7 ? (int)data[7] : 0),
                 DmCommand.RollClear => DmRolls.ClearAsync(sender, (int)data[3]),
                 DmCommand.TimeSkip => DmTime.SkipAsync(sender, (int)data[3]),
+                DmCommand.LookEdit => DmLooksPanel.EditAsync(sender, (string)data[3], (string)data[4], (long)data[5], (bool)data[6]),
                 DmCommand.LookSave => DmLooksPanel.SaveAsync(sender, (string)data[3], (string)data[4], (string)data[5], (long)data[6], (bool)data[7]),
                 _ => null
             };

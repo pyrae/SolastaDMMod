@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
@@ -36,7 +36,26 @@ internal static class DmKeys
         {
             _escFrame = Time.frameCount;
         }
+
+        // v0.25.1 check (Pyrae, 12-07: letters typed in a note on the campaign map seemed to move the
+        // map): while a DM menu is open, log the typed keys and whether the typing guard was on,
+        // at most one line per second.
+        if ((DmSpawnMenu.IsOpen || DmPlayerMenu.IsOpen) && !string.IsNullOrEmpty(Input.inputString))
+        {
+            _typed += Input.inputString;
+
+            if (Time.unscaledTime >= _nextTypedLog)
+            {
+                _nextTypedLog = Time.unscaledTime + 1f;
+                Main.Log($"Keys typed '{_typed.Replace("\r", "").Replace("\n", "")}' with a DM menu open: typing guard {(Typing ? "ON (game keys held back)" : "OFF")}, "
+                    + $"text box focus {GUIUtility.keyboardControl}, {(DmTravel.OnCampaignMap ? "campaign map" : "location")}.");
+                _typed = string.Empty;
+            }
+        }
     }
+
+    private static string _typed = string.Empty;
+    private static float _nextTypedLog;
 
     // This frame's Esc belongs to the DM tools. The game may read its keys before or after our
     // Update, so both "still busy" and "just cancelled" (this frame or the one before) count.
@@ -64,6 +83,10 @@ internal static class DmKeysCommandsPatch
     }
 
     // Skipping every handler drops the command (InputManager dequeues what nobody took).
+    // v0.25.0: runs BEFORE Unfinished Business - UB replaces GameLocationSelectionManager's handler
+    // (its prefix always returns false) and ViewLocation's for the hero 5/6 keys, so a prefix after
+    // UB's never ran there (12-07 startup check). When not typing, ours returns true and UB runs as before.
+    [HarmonyPriority(Priority.First)]
     private static bool Prefix(Queue<int> __0) =>
         !DmKeys.Typing && !(__0 != null && __0.Count > 0 && __0.Peek() == (int)InputCommands.Id.Cancel && DmKeys.EscForDm);
 }

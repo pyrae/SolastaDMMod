@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -75,7 +75,7 @@ internal static class DmSpawnMenu
     // Tab order on screen (index = tab id above): Looks sits next to Spawn mobs.
     private static readonly int[] TabOrder = { 0, LooksTab, 1, 2, 3, 4, 5, 6, 7, 8, NotesTab, TravelTab, SettingsTab };
     private static readonly string[] TabNames =
-        { "Spawn mobs", "Looks", "Party", "Cast spell", "Traps", "Teleport", "Control", "Items", "Rolls", "Time", "Notes", "Travel", "Settings" };
+        { "Spawn mobs", "Edit Spawn", "Party", "Cast spell", "Traps", "Teleport", "Control", "Items", "Rolls", "Time", "Notes/Marks", "Travel", "Settings" };
     private static Vector2 _listScroll;
     private static float _rowStep = 28f;          // measured row height + spacing (v0.21.2 list drawing)
     private static float _listViewHeight = 800f;  // visible height of the list
@@ -557,7 +557,7 @@ internal static class DmSpawnMenu
         var count = DatabaseRepository.GetDatabase<MonsterDefinition>().ElementsCount;
         var campaign = ServiceRepository.GetService<ISessionService>()?.Session?.UserCampaign;
         var names = campaign?.UserMonsters == null ? string.Empty : string.Join(",", campaign.UserMonsters.Select(u => u.InternalName));
-        return $"{count}|{campaign?.Title}|{names.GetHashCode()}";
+        return $"{count}|{campaign?.Title}|{names.GetHashCode()}|edit {DmLooksPanel.EditVersion}";
     }
 
     private static void BuildListIfNeeded()
@@ -753,7 +753,7 @@ internal static class DmSpawnMenu
 
             if (e.Name.StartsWith("DmLook_", StringComparison.Ordinal))
             {
-                tags.Add("saved in Looks");
+                tags.Add("saved in Edit Spawn");
             }
 
             e.Note = tags.Count > 0 ? "  [" + string.Join(" · ", tags) + "]" : string.Empty;
@@ -924,6 +924,11 @@ internal static class DmSpawnMenu
         GUI.Box(_window, string.Empty);
         GUI.Box(_window, string.Empty);
 
+        if (DmGrip.Pressed(e, _window))
+        {
+            _resizing = true;   // v0.25.0: the 48 px corner wins over the window's buttons
+        }
+
         // Title strip: drag to move the menu.
         var titleRect = new Rect(_window.x, _window.y, _window.width, TitleHeight);
         GUI.Box(titleRect, "DM menu  (drag here to move, corner to resize)", _titleStyle);
@@ -944,9 +949,9 @@ internal static class DmSpawnMenu
         var newTab = TabOrder[GUILayout.Toolbar(Mathf.Max(0, Array.IndexOf(TabOrder, _tab)), TabNames, TabStyle,
             GUILayout.Width(1400), GUILayout.Height(36))];
 
-        if (DmTravel.OnCampaignMap)
+        if (DmTravel.OnCampaignMap && newTab != NotesTab)
         {
-            newTab = TravelTab;   // on the campaign map the map tools can't work
+            newTab = TravelTab;   // on the campaign map the map tools can't work (v0.25.0: Notes can)
         }
 
         if (newTab != _tab)
@@ -984,7 +989,7 @@ internal static class DmSpawnMenu
                 Close();
             }
 
-            GUILayout.Space(18);
+            GUILayout.Space(DmGrip.Size + 4);
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
             DrawResizeGrip(e);
@@ -1043,7 +1048,7 @@ internal static class DmSpawnMenu
                 Close();
             }
 
-            GUILayout.Space(18);
+            GUILayout.Space(DmGrip.Size + 4);
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
             DrawResizeGrip(e);
@@ -1075,7 +1080,7 @@ internal static class DmSpawnMenu
                 Close();
             }
 
-            GUILayout.Space(18);
+            GUILayout.Space(DmGrip.Size + 4);
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
             DrawResizeGrip(e);
@@ -1095,7 +1100,7 @@ internal static class DmSpawnMenu
                 Close();
             }
 
-            GUILayout.Space(18);
+            GUILayout.Space(DmGrip.Size + 4);
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
             DrawResizeGrip(e);
@@ -1174,7 +1179,7 @@ internal static class DmSpawnMenu
             Close();
         }
 
-        GUILayout.Space(18); // keep clear of the resize grip
+        GUILayout.Space(DmGrip.Size + 4); // keep clear of the resize grip
         GUILayout.EndHorizontal();
         GUILayout.EndArea();
 
@@ -1343,14 +1348,7 @@ internal static class DmSpawnMenu
     // Resize grip (bottom-right corner): drag to change the window size.
     private static void DrawResizeGrip(Event e)
     {
-        var grip = new Rect(_window.xMax - 22, _window.yMax - 22, 20, 20);
-        GUI.Label(grip, "◢", _gripStyle);
-
-        if (e.type == EventType.MouseDown && e.button == 0 && grip.Contains(e.mousePosition))
-        {
-            _resizing = true;
-            e.Use();
-        }
+        DmGrip.Draw(_window);
     }
 
     // Numbered markers on the map for spots chosen with "Place one at a time".

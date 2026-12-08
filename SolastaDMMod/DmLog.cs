@@ -108,6 +108,11 @@ internal static class DmLog
         GUI.Box(_rect, string.Empty);
         GUI.Box(_rect, string.Empty);
 
+        if (DmGrip.Pressed(e, _rect))
+        {
+            _resizing = true;   // v0.25.0: 48 px corner, checked first
+        }
+
         var title = new Rect(_rect.x, _rect.y, _rect.width, TitleHeight);
         GUI.Label(title, "Combat log  (drag to move, corner to resize)", _titleStyle);
 
@@ -188,14 +193,7 @@ internal static class DmLog
         }
 
         // Resize grip.
-        var grip = new Rect(_rect.xMax - 22, _rect.yMax - 22, 20, 20);
-        GUI.Label(grip, "◢", _gripStyle);
-
-        if (e.type == EventType.MouseDown && e.button == 0 && grip.Contains(e.mousePosition))
-        {
-            _resizing = true;
-            e.Use();
-        }
+        DmGrip.Draw(_rect);
 
         // Clicks inside the log don't fall through.
         if (e.type == EventType.MouseDown && _rect.Contains(e.mousePosition))

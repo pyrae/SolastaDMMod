@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -95,7 +95,8 @@ internal static class DmLooks
     // The panel's color buttons (synonyms left out).
     internal static readonly string[] PanelColors =
     {
-        "red", "orange", "yellow", "yellow green", "green", "cyan", "light blue", "blue", "indigo", "purple", "magenta",
+        "red", "orange", "yellow", "green",   // v0.25.2: yellow green taken off the panel (old tags still read)
+        "cyan", "light blue", "blue", "indigo", "purple", "magenta",
         "pink", "white", "gray", "black", "brown"
     };
 
