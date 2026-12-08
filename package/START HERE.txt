@@ -44,7 +44,7 @@ CHECKING THE FILE IS GENUINE (CHECKSUM)
 2. Type this and press Enter:
        Get-FileHash .\SolastaDMMod-0.25.2-Setup.exe
 3. Compare the long "Hash" with the one for the same file in CHECKSUMS.txt
-   AND with the one the DM published (on the wiki or with the download).
+   AND with the one in the release notes on the DM Mod's Releases page.
    They must be exactly the same.
 
 Credits and licenses: see CREDITS.txt and the LICENSES folder.

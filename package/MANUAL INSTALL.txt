@@ -150,11 +150,12 @@ WHAT'S DIFFERENT WITH A LIVE DM
 - If everyone goes down, the game pauses and the DM decides what happens.
 
 
-WHEN THE DM SENDS AN UPDATE
----------------------------
-Replace the two files in Mods\SolastaDMMod with the new ones, then restart
-Solasta completely. (If the update comes as a new download like this one,
-you can follow its guide again, or use its Setup download instead.)
+WHEN THE DM MOD UPDATES
+-----------------------
+Your DM Mod version must always match the DM's. When it changes, run the
+new Setup (or replace the two files in Mods\SolastaDMMod with the new
+ones), then restart Solasta completely and check the version in Ctrl+F10
+(Step 6).
 
 
 IF SOMETHING GOES WRONG
