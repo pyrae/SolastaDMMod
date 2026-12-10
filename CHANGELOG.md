@@ -1,0 +1,41 @@
+# Changelog
+
+What changed in each version of the Solasta DM Mod, newest first. The same list is on the wiki's [Version history](https://github.com/pyrae/SolastaDMMod/wiki) page.
+
+## 0.25: area and campaign-map notes, marks, Edit Spawn
+- **Notes** cover an area (click = one square, drag = a rectangle); the area is shaded while the note's text is open. Notes also work on the campaign map. DM-only notes are yellow.
+- **Marks:** colored rectangles everyone sees (DM and players), deleted with an X in the corner. The tab is now **Notes/Marks**, with separate on-screen switches for notes and marks.
+- **Edit Spawn** tab (was "Looks"): lists the saved monsters; **Edit** + **Save changes** fixes one under the same name, and copies on the current map are replaced in place (hidden and wary kept). Yellow-green left off the color buttons.
+- Changed attacks in saved monsters now take effect (Unfinished Business builds a custom monster's attacks from the base game unless the attack is marked as changed).
+- The typing guard now runs before Unfinished Business, so typing numbers in a DM text box no longer selects heroes.
+- The campaign map no longer pans while placing a note, or after clicking in a DM menu text box.
+- Bigger (48-pixel) resize corners on the DM menu, PC Menu, combat log copy and toolbar.
+- The mod's log lists, once per launch, any game method where another mod's patch runs before ours.
+
+## 0.24: map notes, monster looks, "no fight" surprise choice
+- **Map notes** for the DM (Notes tab) and players (PC Menu Notes tab): numbered boxes with text, DM only / players / just me, kept in the save.
+- **Monster looks:** `[look: ...]` tags in a custom monster's description (scale, tint, effect, grid size); the **Looks** tab adjusts a placed monster live and **Save look as** makes a new monster with typed stats and grid size, swapped in the same spot. Spawn mobs shows a look marker and the look on hover.
+- **Surprise choice "No fight - make them wary"**, and a guard that stops a wary or neutral monster's attack outside combat (runs before Unfinished Business).
+
+## 0.23: time, DM cues, combat log file
+- **Time tab:** advance the clock by days, hours and minutes; Skip to dawn and Skip to night; disabled during combat. Players see the clock in their PC Menu.
+- **DM cues:** lore text ending in ` - **DM**` pauses every PC. The DM's banner names the cue; players see a "Somethings Up..." banner the DM can edit.
+- **Combat log file** on the DM's PC: one file and one timeline per playthrough, lore lines included, plus session start and end lines with the real date.
+- DM menu tab text sized to match the lists.
+
+## 0.22: rolls and the players' PC Menu
+- **Rolls tab:** ability checks and saving throws for the heroes; "Against" options (magic school, condition, damage type) so the right bonuses apply; secret rolls or rolls sent to players; up to 5 favorites; a dice roller with advantage and disadvantage on every die.
+- **Players' PC Menu** rebuilt: movable and resizable, with Rolls and Settings tabs. Players see "DM - Rolling..." for secret rolls.
+- Fixed: the game's red X cursor no longer shows over the mod's windows.
+
+## 0.21: travel encounters, voting, bigger exits
+- **Travel tab:** encounter rolls on or off, Fight now, a pre-filled encounter panel, an ENCOUNTER banner, any battle map, custom monster groups.
+- **Voting:** road encounters, trips (place and pace, from each player's own travel window), rests including "wait for a new day". DM gets a Rest votes panel and a Trip votes banner.
+- Exits widened to at least 6 x 6.
+- Saves made on battle maps now load in multiplayer.
+- Every DM menu list has the same search box, filters and Reset button.
+- Fixed: false hover highlights on the second monitor; frame rate drop with long lists on the second monitor.
+- The mod's log file (`DmMod.log`) now persists across game launches.
+
+## 0.20 and earlier
+The core tools: pause, spawning monsters, Cast spell and Cast as, traps, teleport, control and hide monsters, items, sidelining heroes, fog view, extra zoom, surprise, End and Skip turn, party wipe handling, second monitor, export lists. 0.20.3: Esc cancels the active DM tool first.
