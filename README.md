@@ -1,10 +1,12 @@
 # Solasta DM Mod
 
-A mod for *Solasta: Crown of the Magister* that lets one person run a multiplayer game as a live Dungeon Master (DM).
+A mod for *Solasta: Crown of the Magister* that lets one person run a multiplayer game as a live Dungeon Master (DM). With a second monitor, the DM's tools move off the game screen entirely, leaving it clear for the map and the action.
 
 ## What it does
 
 **For the DM:** spawn any monster, change a monster's look and stats, cast spells from nowhere, spring traps, teleport characters, play monsters yourself, give and take items, roll checks for the heroes, move time forward, put notes and marks on the map, run road encounters, pause the game, see through the fog, choose who is surprised, DM cues and a combat log file.
+
+**Second monitor:** if the DM has two screens, the DM toolbar, the DM menu and a copy of the combat log move onto the second screen. The game screen stays clear for the map and the action.
 
 **For players:** the PC Menu for rolls, notes and marks, and the game clock, plus voting on travel, encounters and rests.
 
@@ -19,6 +21,10 @@ Everyone in the group needs the same version. You also need Solasta with all of 
 ## Documentation
 
 The [wiki](https://github.com/pyrae/SolastaDMMod/wiki) has getting-started guides for players and DMs, every tool explained, and pages for developers, including building from source.
+
+## License
+
+MIT License - see [LICENSE](LICENSE).
 
 ## Support
 
