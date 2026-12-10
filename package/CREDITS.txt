@@ -9,6 +9,9 @@ Solasta DM Mod
 Unfinished Business
   by its authors and contributors
   https://github.com/EnderWiggin/SolastaUnfinishedBusiness
+  From EnderWiggin's GitHub repository, a fork of jayleew's
+  (https://github.com/jayleew/SolastaUnfinishedBusiness), which is a fork of
+  VenomousBanshee's original (https://github.com/VenomousBanshee/SolastaUnfinishedBusiness).
   MIT License - see LICENSES\UnfinishedBusiness-LICENSE.txt
   Included unchanged: in the Manual-Install download as
   files\SolastaUnfinishedBusiness-1.5.97.127.zip; in the Setup download

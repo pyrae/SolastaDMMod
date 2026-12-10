@@ -22,6 +22,14 @@ Everyone in the group needs the same version. You also need Solasta with all of 
 
 The [wiki](https://github.com/pyrae/SolastaDMMod/wiki) has getting-started guides for players and DMs, every tool explained, and pages for developers, including building from source.
 
+## Credits
+
+The downloads include, unchanged:
+- **Unfinished Business** 1.5.97.127 from [EnderWiggin's GitHub](https://github.com/EnderWiggin/SolastaUnfinishedBusiness) (MIT License), a fork of [jayleew's](https://github.com/jayleew/SolastaUnfinishedBusiness), which is a fork of [VenomousBanshee's original](https://github.com/VenomousBanshee/SolastaUnfinishedBusiness). All credit for Unfinished Business goes to its authors and contributors.
+- **Unity Mod Manager** 0.27.10 by [newman55](https://www.nexusmods.com/site/mods/21) (MIT License).
+
+The DM Mod is not affiliated with or endorsed by the authors of Unfinished Business or Unity Mod Manager, or by Tactical Adventures.
+
 ## License
 
 MIT License - see [LICENSE](LICENSE).
