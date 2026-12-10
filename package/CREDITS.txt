@@ -4,6 +4,7 @@ CREDITS
 Solasta DM Mod
   by Pyrae
   https://github.com/pyrae/SolastaDMMod
+  MIT License - see LICENSES\SolastaDMMod-LICENSE.txt
 
 Unfinished Business
   by its authors and contributors

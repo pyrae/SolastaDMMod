@@ -92,6 +92,8 @@ foreach ($top in @($SetupTop, $Manual)) {
     foreach ($f in @('UnfinishedBusiness-LICENSE.txt', 'UnityModManager-LICENSE.txt')) {
         Copy-TextCrlf (Join-Path $Here "LICENSES\$f") (Join-Path $top "LICENSES\$f")
     }
+    # the DM mod's own license, taken from the repository root (one copy to keep up to date)
+    Copy-TextCrlf (Join-Path $Here '..\LICENSE') (Join-Path $top 'LICENSES\SolastaDMMod-LICENSE.txt')
 }
 
 # ---- Manual-Install files\ (same content as the earlier package's files\ folder)
