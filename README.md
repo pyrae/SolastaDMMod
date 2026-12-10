@@ -19,3 +19,7 @@ Everyone in the group needs the same version. You also need Solasta with all of 
 ## Documentation
 
 The [wiki](https://github.com/pyrae/SolastaDMMod/wiki) has getting-started guides for players and DMs, every tool explained, and pages for developers, including building from source.
+
+## Support
+
+The DM Mod is free. If you'd like to support it, you can leave a tip on [Ko-fi](https://ko-fi.com/pyrae).
