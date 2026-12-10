@@ -18,6 +18,8 @@ Download the newest release from the [Releases page](https://github.com/pyrae/So
 
 Everyone in the group needs the same version. You also need Solasta with all of its DLCs. The downloads include Unity Mod Manager 0.27.10 and Unfinished Business.
 
+Has not been tested with other mods. Not compatible with mods that install their own winhttp.dll.
+
 ## Documentation
 
 The [wiki](https://github.com/pyrae/SolastaDMMod/wiki) has getting-started guides for players and DMs, every tool explained, and pages for developers, including building from source.
