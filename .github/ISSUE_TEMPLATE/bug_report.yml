@@ -1,0 +1,49 @@
+name: Bug report
+description: Something in the DM Mod doesn't work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Fill in what you can. Before attaching log files, open them and check for anything personal - file paths in logs can contain your Windows user name.
+  - type: input
+    id: version
+    attributes:
+      label: DM Mod version
+      description: Shown in the Unity Mod Manager window in the game (Ctrl+F10).
+      placeholder: "0.25.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: Were you the DM or a player?
+      options:
+        - DM (host)
+        - Player
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      placeholder: "1. Open the DM menu ...  2. ..."
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log files
+      description: |
+        Drag the files in here. Collect them right after the problem: two of them start over every time the game starts.
+        - DM Mod log: <Solasta game folder>\Mods\SolastaDMMod\Logs\DmMod.log
+        - Unity Mod Manager log: <Solasta game folder>\Solasta_Data\Managed\UnityModManager\Log.txt
+        - Game log: %USERPROFILE%\AppData\LocalLow\Tactical Adventures\Solasta\Player.log
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else (other mods, screenshots)
