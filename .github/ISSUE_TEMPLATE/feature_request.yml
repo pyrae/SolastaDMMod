@@ -1,0 +1,10 @@
+name: Feature request
+description: Suggest something new for the DM Mod
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like the mod to do?
+    validations:
+      required: true
