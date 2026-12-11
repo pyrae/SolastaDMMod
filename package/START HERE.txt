@@ -1,16 +1,16 @@
-SOLASTA DM MOD 0.25.2 - START HERE
+SOLASTA DM MOD 0.26.3 - START HERE
 ==================================
 
 This package sets up Solasta so you can join a game run by a live
 Dungeon Master (DM). It contains everything you need except the game:
 Unity Mod Manager 0.27.10, Unfinished Business 1.5.97.127, the DM's
-Unfinished Business settings and Solasta DM Mod 0.25.2.
+Unfinished Business settings and Solasta DM Mod 0.26.3.
 
 You need Solasta: Crown of the Magister with ALL FOUR DLCs (Primal Calling,
 Lost Valley, Palace of Ice and Inner Strength).
 
 First unzip the whole zip (right-click it -> Extract All).
-Then double-click SolastaDMMod-0.25.2-Setup.exe
+Then double-click SolastaDMMod-0.26.3-Setup.exe
    A normal Windows Setup wizard finds your game, asks a question or two
    if something is already installed, and installs everything. It never
    deletes your files: anything it replaces is kept as a backup.
@@ -18,10 +18,10 @@ Then double-click SolastaDMMod-0.25.2-Setup.exe
    Solasta DM Mod -> Uninstall.
 
 If you'd rather install by hand, there's a separate download for that:
-SolastaDMMod-0.25.2-Manual-Install.zip
+SolastaDMMod-0.26.3-Manual-Install.zip
 
 When you're done: start Solasta, press Ctrl+F10, and check that
-Unfinished Business 1.5.97.127 and Solasta DM Mod 0.25.2 are listed.
+Unfinished Business 1.5.97.127 and Solasta DM Mod 0.26.3 are listed.
 
 
 WINDOWS WARNINGS (these are expected)
@@ -42,7 +42,7 @@ CHECKING THE FILE IS GENUINE (CHECKSUM)
    empty spot in the folder -> "Open PowerShell window here". (Or click
    File Explorer's address bar, type powershell and press Enter.)
 2. Type this and press Enter:
-       Get-FileHash .\SolastaDMMod-0.25.2-Setup.exe
+       Get-FileHash .\SolastaDMMod-0.26.3-Setup.exe
 3. Compare the long "Hash" with the one for the same file in CHECKSUMS.txt
    AND with the one in the release notes on the DM Mod's Releases page.
    They must be exactly the same.

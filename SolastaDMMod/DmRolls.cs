@@ -264,9 +264,9 @@ internal static class DmRolls
 
     internal static void SendRequest(Spec s, List<GameLocationCharacter> heroes, bool rollNow)
     {
-        if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost || Gui.GameLocation == null)
+        if (!DmNetwork.DmTools || !DmNetwork.IsHost || Gui.GameLocation == null)
         {
-            DmOverlay.Show("Rolls: only the host (DM), in multiplayer, on a map.");
+            DmOverlay.Show("Rolls: only the host (DM), on a map.");
             return;
         }
 
@@ -649,16 +649,72 @@ internal static class DmRolls
     internal static void ResetLocal() => Current = null;
 
     // ============================================================================================
-    // "Never rolls" heroes (the DM's placeholder) - DM's PC, remembered by hero name
+    // "Never rolls" heroes (the DM's placeholder), by hero name.
+    // v0.26.3 (Pyrae 12-11): kept in the save like the favorites (game variable, synced command), ready
+    // for adding and removing heroes later. The old list on the DM's PC (PlayerPrefs) is dropped.
     // ============================================================================================
 
-    private const string NeverKey = "SolastaDMMod.Rolls.Never";
+    private const string NeverKey = "SolastaDMMod.Rolls.Never";   // pre-0.26.3 PC copy - deleted
+    private const string NeverVariable = "DmMod_RollNever";
     private static HashSet<string> _never;
+    private static string _neverRaw;
+    private static bool _oldNeverDropped;
 
-    internal static bool IsNever(GameLocationCharacter c)
+    private static HashSet<string> NeverSet()
     {
-        _never ??= new HashSet<string>(PlayerPrefs.GetString(NeverKey, string.Empty).Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries));
-        return c != null && _never.Contains(c.Name);
+        if (!_oldNeverDropped)
+        {
+            _oldNeverDropped = true;
+
+            if (PlayerPrefs.HasKey(NeverKey))
+            {
+                PlayerPrefs.DeleteKey(NeverKey);
+                PlayerPrefs.Save();
+                Main.Log("Rolls: old \"never rolls\" list on this PC dropped (kept in each save now).");
+            }
+        }
+
+        string raw;
+
+        try
+        {
+            raw = ServiceRepository.GetService<IGameVariableService>() is { } service && service.TryFindVariable(NeverVariable, out var v)
+                ? v.StringValue ?? string.Empty
+                : string.Empty;
+        }
+        catch
+        {
+            raw = string.Empty;
+        }
+
+        if (_never == null || raw != _neverRaw)
+        {
+            _neverRaw = raw;
+            _never = new HashSet<string>(raw.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries));
+        }
+
+        return _never;
+    }
+
+    internal static bool IsNever(GameLocationCharacter c) => c != null && NeverSet().Contains(c.Name);
+
+    // Every PC: the DM changed who never rolls - store it in this game's variable (kept in the save).
+    internal static void OnNever(string raw)
+    {
+        var service = ServiceRepository.GetService<IGameVariableService>();
+
+        if (service == null)
+        {
+            Main.Log("Rolls: the game's variable store isn't available - \"never rolls\" not saved.");
+            return;
+        }
+
+        var variable = service.TryFindVariable(NeverVariable, out var v)
+            ? v
+            : service.RegisterVariable(NeverVariable, GameVariableDefinitions.Scope.Campaign, string.Empty);
+
+        variable.StringValue = raw ?? string.Empty;
+        Main.Log($"Rolls: never rolls saved with the game: {(string.IsNullOrEmpty(raw) ? "nobody" : raw.Replace("|", ", "))}");
     }
 
     internal static void SetNever(GameLocationCharacter c, bool never)
@@ -668,28 +724,34 @@ internal static class DmRolls
             return;
         }
 
-        IsNever(c);
+        var set = NeverSet();
 
         if (never)
         {
-            _never.Add(c.Name);
+            set.Add(c.Name);
         }
         else
         {
-            _never.Remove(c.Name);
+            set.Remove(c.Name);
         }
 
-        PlayerPrefs.SetString(NeverKey, string.Join("|", _never));
-        PlayerPrefs.Save();
+        // Every PC stores it on arrival (OnNever); the list here already shows the change.
+        DmNetwork.Send(DmNetwork.DmCommand.RollNever, string.Join("|", set));
     }
 
     // ============================================================================================
     // Favorites (v0.22.1, Pyrae 11-27): up to 5, heroes included, rolled exactly as saved.
-    // Saved on the DM's PC (PlayerPrefs), heroes by name.
+    // v0.26.2 (Pyrae 12-11: "favorites should go with the save and party in it"): kept in the save,
+    // in a Campaign-scope string variable of the game's own variable system (like map notes), so each
+    // save has its own. Changed through a synced command, so every PC's copy stays the same. The old
+    // favorites on the DM's PC (PlayerPrefs) are dropped (Pyrae: not important). Heroes by name.
     // ============================================================================================
 
-    private const string FavKey = "SolastaDMMod.Rolls.Favorites";
+    private const string FavKey = "SolastaDMMod.Rolls.Favorites";   // pre-0.26.2 PC copy - deleted
+    private const string FavVariable = "DmMod_RollFavorites";
     private const int MaxFavorites = 5;
+    private static string _favRaw;
+    private static bool _oldFavsDropped;
 
     internal sealed class Favorite
     {
@@ -700,16 +762,57 @@ internal static class DmRolls
 
     private static List<Favorite> _favorites;
 
+    private static GameVariable FavoritesVariable(bool create)
+    {
+        var service = ServiceRepository.GetService<IGameVariableService>();
+
+        if (service == null)
+        {
+            return null;
+        }
+
+        if (service.TryFindVariable(FavVariable, out var variable))
+        {
+            return variable;
+        }
+
+        return create ? service.RegisterVariable(FavVariable, GameVariableDefinitions.Scope.Campaign, string.Empty) : null;
+    }
+
     private static List<Favorite> Favorites()
     {
-        if (_favorites != null)
+        if (!_oldFavsDropped)
+        {
+            _oldFavsDropped = true;
+
+            if (PlayerPrefs.HasKey(FavKey))
+            {
+                PlayerPrefs.DeleteKey(FavKey);
+                PlayerPrefs.Save();
+                Main.Log("Rolls: old favorites on this PC dropped (favorites are kept in each save now).");
+            }
+        }
+
+        string raw;
+
+        try
+        {
+            raw = FavoritesVariable(false)?.StringValue ?? string.Empty;
+        }
+        catch
+        {
+            raw = string.Empty;
+        }
+
+        if (_favorites != null && raw == _favRaw)
         {
             return _favorites;
         }
 
+        _favRaw = raw;
         _favorites = new List<Favorite>();
 
-        foreach (var line in PlayerPrefs.GetString(FavKey, string.Empty).Split('\n'))
+        foreach (var line in raw.Split('\n'))
         {
             var f = line.Split('\t');
 
@@ -747,8 +850,23 @@ internal static class DmRolls
             x.Spec.Adv.ToString(CultureInfo.InvariantCulture), x.Spec.Vis.ToString(CultureInfo.InvariantCulture),
             x.Spec.Magic ? "1" : "0", x.Spec.School, x.Spec.Condition, x.Spec.Damage, string.Join("|", x.Heroes)));
 
-        PlayerPrefs.SetString(FavKey, string.Join("\n", lines));
-        PlayerPrefs.Save();
+        // Every PC stores it on arrival (OnFavorites); the list here already shows the change.
+        DmNetwork.Send(DmNetwork.DmCommand.RollFavorites, string.Join("\n", lines));
+    }
+
+    // Every PC: the DM's favorites changed - store them in this game's variable (kept in the save).
+    internal static void OnFavorites(string raw)
+    {
+        var variable = FavoritesVariable(true);
+
+        if (variable == null)
+        {
+            Main.Log("Rolls: the game's variable store isn't available - favorites not saved.");
+            return;
+        }
+
+        variable.StringValue = raw ?? string.Empty;
+        Main.Log($"Rolls: favorites saved with the game ({(string.IsNullOrEmpty(raw) ? 0 : raw.Split('\n').Length)})");
     }
 
     private static Favorite FindFavorite(Spec s, List<string> heroes) =>

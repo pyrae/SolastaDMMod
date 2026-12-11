@@ -775,9 +775,9 @@ internal static class DmItems
 
     private static bool CanSend()
     {
-        if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost)
+        if (!DmNetwork.DmTools || !DmNetwork.IsHost)
         {
-            DmOverlay.Show("Items: only the host (DM) can do this, in multiplayer.");
+            DmOverlay.Show("Items: only the host (DM) can do this.");
             return false;
         }
 

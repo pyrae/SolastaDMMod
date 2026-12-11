@@ -82,9 +82,9 @@ internal static class DmTime
 
     internal static void RequestSkip(int seconds)
     {
-        if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost || Clock == null)
+        if (!DmNetwork.DmTools || !DmNetwork.IsHost || Clock == null)
         {
-            DmOverlay.Show("Time: only the host (DM), in multiplayer.");
+            DmOverlay.Show("Time: only the host (DM).");
             return;
         }
 

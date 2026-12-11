@@ -182,9 +182,9 @@ internal static class DmLooksPanel
 
     internal static void DrawPanel(GUIStyle labelStyle, GUIStyle buttonStyle)
     {
-        if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost)
+        if (!DmNetwork.DmTools || !DmNetwork.IsHost)
         {
-            GUILayout.Label("Edit Spawn: only the DM, in a multiplayer game.", labelStyle);
+            GUILayout.Label("Edit Spawn: only the DM.", labelStyle);
             return;
         }
 

@@ -275,9 +275,9 @@ internal static class DmFogReset
 
     internal static void Request()
     {
-        if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost)
+        if (!DmNetwork.DmTools || !DmNetwork.IsHost)
         {
-            DmOverlay.Show("Reset fog: only the host (DM) can do this, in multiplayer.");
+            DmOverlay.Show("Reset fog: only the host (DM) can do this.");
             return;
         }
 

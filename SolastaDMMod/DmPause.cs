@@ -63,9 +63,11 @@ internal static class DmPause
 
     internal static void RequestToggle()
     {
+        // Practice mode (single player, v0.26.0): pause works in multiplayer only - in single player
+        // the game's commands don't pass through the NetworkingManager methods held below.
         if (!DmNetwork.IsMultiplayer)
         {
-            DmOverlay.Show("DM pause: multiplayer only for now.");
+            DmOverlay.Show("DM pause works in multiplayer only (not in practice mode).");
             return;
         }
 

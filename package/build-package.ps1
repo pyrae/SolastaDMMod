@@ -19,7 +19,7 @@ Set-StrictMode -Version 2.0
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$Version    = '0.25.2'
+$Version    = '0.26.3'
 $UbVersion  = '1.5.97.127'
 $UbSha256   = 'B6C32F8FC9C1C0079421AC9106C38F51DB5445386340A63CF20B1174FC9A0C81'
 $UmmZipName = 'UnityModManager-21-0-27-10-1706691146.zip'

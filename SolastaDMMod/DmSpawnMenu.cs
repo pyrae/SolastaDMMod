@@ -122,9 +122,9 @@ internal static class DmSpawnMenu
             return;
         }
 
-        if (!DmNetwork.IsMultiplayer)
+        if (!DmNetwork.DmTools)
         {
-            DmOverlay.Show("DM spawn menu: multiplayer only for now.");
+            DmOverlay.Show("DM spawn menu: not in a game.");
             return;
         }
 

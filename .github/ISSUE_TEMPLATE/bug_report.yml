@@ -11,7 +11,7 @@ body:
     attributes:
       label: DM Mod version
       description: Shown in the Unity Mod Manager window in the game (Ctrl+F10).
-      placeholder: "0.25.2"
+      placeholder: "0.26.3"
     validations:
       required: true
   - type: dropdown

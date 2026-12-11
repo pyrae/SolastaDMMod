@@ -44,9 +44,9 @@ internal static class DmHide
 
     private static void StartPicking()
     {
-        if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost)
+        if (!DmNetwork.DmTools || !DmNetwork.IsHost)
         {
-            DmOverlay.Show("Hide: only the host (DM) can do this, in multiplayer.");
+            DmOverlay.Show("Hide: only the host (DM) can do this.");
             return;
         }
 

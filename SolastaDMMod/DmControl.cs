@@ -420,9 +420,9 @@ internal static class DmControl
 
     internal static void StartPicking()
     {
-        if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost || Gui.GameLocation == null)
+        if (!DmNetwork.DmTools || !DmNetwork.IsHost || Gui.GameLocation == null)
         {
-            DmOverlay.Show("Control: only the host (DM), in multiplayer, on a map.");
+            DmOverlay.Show("Control: only the host (DM), on a map.");
             return;
         }
 
@@ -1422,6 +1422,26 @@ internal static class DmControlReactionPromptPatch
 
         if (!DmControl.IsHeld(c))
         {
+            // v0.26.0: the DM's own heroes (in practice mode: every hero). During a held monster's
+            // turn the DM's side is the monsters' side, and the game shows a reaction prompt only for
+            // "your side" - so a hero's prompt (e.g. a reaction to a spell the held monster casts)
+            // stayed hidden, the action waiting on it never finished, and the turn couldn't end
+            // (Pyrae's practice-mode test 12-11: Cast as Fireball by a held goblin). Show it under
+            // the hero's own side, the same way as for held monsters below.
+            if (DmNetwork.IsHost && c != null)
+            {
+                var mine = Gui.ActivePlayerController;
+                var ownSide = mine != null && mine.ControlledCharacters.Contains(c);
+
+                Main.Log($"Reaction prompt: {c.Name} ({request.GetType().Name}), its side {c.Side}, DM side {(mine == null ? "-" : Side(mine).ToString())}, DM controls it: {ownSide}");
+
+                if (ownSide && Side(mine) != c.Side)
+                {
+                    __state = Side(mine);
+                    Side(mine) = c.Side;
+                }
+            }
+
             return true;
         }
 

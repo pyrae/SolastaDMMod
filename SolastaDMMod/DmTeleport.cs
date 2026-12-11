@@ -197,9 +197,9 @@ internal static class DmTeleport
 
     private static void SendToMap(string mapTitle, int entrance)
     {
-        if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost)
+        if (!DmNetwork.DmTools || !DmNetwork.IsHost)
         {
-            DmOverlay.Show("Teleport: only the host (DM) can do this, in multiplayer.");
+            DmOverlay.Show("Teleport: only the host (DM) can do this.");
             return;
         }
 

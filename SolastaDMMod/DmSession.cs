@@ -29,11 +29,15 @@ internal sealed class DmSession : IInRoomCallbacks, IMatchmakingCallbacks
     // Players' PCs can't save; nor can anyone once the DM has left.
     internal static bool BlockSaves => _dmLeft || (DmNetwork.IsMultiplayer && !DmNetwork.IsHost);
 
+    // v0.26.0 (practice mode): "the DM left" is no longer cleared when entering or leaving a room,
+    // only back at the main menu (Update). When the DM leaves and one player is left, the game drops
+    // that PC to single player (an offline room, where this PC is the master) - without this, practice
+    // mode would switch the DM's tools on there under the "The DM has left" message.
     private static void Remember()
     {
         _dmActor = PhotonNetwork.MasterClient?.ActorNumber ?? 0;
-        _dmLeft = false;
         _loggedBlock = false;
+        Main.Log($"Room entered: {(PhotonNetwork.OfflineMode ? "single player (practice mode)" : "online")}, host actor {_dmActor}, this PC {PhotonNetwork.LocalPlayer?.ActorNumber}, DM left before: {_dmLeft}");
     }
 
     public void OnJoinedRoom() => Remember();
@@ -43,7 +47,6 @@ internal sealed class DmSession : IInRoomCallbacks, IMatchmakingCallbacks
     public void OnLeftRoom()
     {
         _dmActor = 0;
-        _dmLeft = false;
     }
 
     public void OnPlayerLeftRoom(Player otherPlayer)

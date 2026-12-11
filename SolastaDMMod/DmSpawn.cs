@@ -60,9 +60,9 @@ internal static class DmSpawn
     //     (or the nearest free cell if that one is taken).
     internal static void RequestSpawn(string monsterName, int count, IList<int3> cells, bool exactCells)
     {
-        if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost)
+        if (!DmNetwork.DmTools || !DmNetwork.IsHost)
         {
-            DmOverlay.Show("DM spawn: only the host (DM) can spawn monsters, in multiplayer.");
+            DmOverlay.Show("DM spawn: only the host (DM) can spawn monsters.");
             return;
         }
 

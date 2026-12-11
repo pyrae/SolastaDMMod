@@ -63,7 +63,7 @@ internal static class DmCombatLog
 
     internal static void Write(GameConsoleEntry entry)
     {
-        if (_failed || !DmNetwork.IsMultiplayer || !DmNetwork.IsHost || entry == null)
+        if (_failed || !DmNetwork.DmTools || !DmNetwork.IsHost || entry == null)
         {
             return;
         }
@@ -88,7 +88,7 @@ internal static class DmCombatLog
     // v0.23.3 (Pyrae 11-27): lore and DM cue text shown on screen goes in the file too ("for now").
     internal static void WriteLore(string text)
     {
-        if (_failed || !DmNetwork.IsMultiplayer || !DmNetwork.IsHost || string.IsNullOrWhiteSpace(text))
+        if (_failed || !DmNetwork.DmTools || !DmNetwork.IsHost || string.IsNullOrWhiteSpace(text))
         {
             return;
         }
@@ -111,7 +111,7 @@ internal static class DmCombatLog
     //   * An earlier save was loaded: the later lines are cut now, not at the next story line.
     internal static void OnMapReady()
     {
-        if (_failed || !DmNetwork.IsMultiplayer || !DmNetwork.IsHost)
+        if (_failed || !DmNetwork.DmTools || !DmNetwork.IsHost)
         {
             return;
         }

@@ -66,7 +66,7 @@ internal static class DmSurprise
             return;
         }
 
-        if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost || Gui.GameLocation == null
+        if (!DmNetwork.DmTools || !DmNetwork.IsHost || Gui.GameLocation == null
             || Pending || _letGameDecide || DmPause.IsPaused || DmWipe.Pending
             || Time.realtimeSinceStartup - _spottedSentAt < 5f)
         {
@@ -138,7 +138,7 @@ internal static class DmSurprise
     // Backstop: a monster's own start-the-fight action (lockstep on every PC). Returns true to hold it.
     internal static bool OnGameStartsFight(GameLocationCharacter attacker, GameLocationCharacter defender, bool surprised, bool fromAction)
     {
-        if (OwnStart || !DmNetwork.IsMultiplayer || !fromAction || attacker == null || defender == null)
+        if (OwnStart || !DmNetwork.DmTools || !fromAction || attacker == null || defender == null)
         {
             return false;
         }

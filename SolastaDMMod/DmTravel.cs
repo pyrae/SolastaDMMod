@@ -106,7 +106,7 @@ internal static class DmTravel
     private static bool Travelling => Party is { InTravel: true, CurrentSegment: not null };
 
     internal static bool CanFightNow =>
-        DmNetwork.IsMultiplayer && DmNetwork.IsHost && OnCampaignMap && Travelling && !Pending && !_sent;
+        DmNetwork.DmTools && DmNetwork.IsHost && OnCampaignMap && Travelling && !Pending && !_sent;
 
     internal static bool RollsOff => ServiceRepository.GetService<IGameSettingsService>()?.DisableRandomEncounters ?? false;
 
@@ -117,7 +117,7 @@ internal static class DmTravel
 
     internal static void ToggleRolls()
     {
-        if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost)
+        if (!DmNetwork.DmTools || !DmNetwork.IsHost)
         {
             return;
         }
@@ -153,7 +153,7 @@ internal static class DmTravel
     // Returns false to keep the game's encounter window shut (held for the DM).
     internal static bool OnGameEncounter(EncounterParametersDescription encounterParams)
     {
-        if (_releasing || !DmNetwork.IsMultiplayer || encounterParams?.EncounterDefinition == null
+        if (_releasing || !DmNetwork.DmTools || encounterParams?.EncounterDefinition == null
             || encounterParams.EncounterDefinition.Type != EncounterDefinitions.Type.Battle)
         {
             return true;

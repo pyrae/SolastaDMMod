@@ -62,7 +62,9 @@ internal sealed class DmNetwork : IOnEventCallback
         NoteDelete = 37,
         LookLive = 38,      // v0.24.3 Looks panel: one monster's live look - display only, applied on arrival
         LookSave = 39,      // v0.24.3 Looks panel: make a saved monster (+ swap) - game state, on a tick
-        LookEdit = 40       // v0.25.0 Edit Spawn: change a saved monster (+ replace copies on the map) - on a tick
+        LookEdit = 40,      // v0.25.0 Edit Spawn: change a saved monster (+ replace copies on the map) - on a tick
+        RollFavorites = 41, // v0.26.2 Rolls favorites kept in the save (DmRolls) - applied on arrival
+        RollNever = 42      // v0.26.3 Rolls "never rolls" heroes kept in the save (DmRolls) - applied on arrival
     }
 
     private static readonly DmNetwork Instance = new();
@@ -87,6 +89,20 @@ internal sealed class DmNetwork : IOnEventCallback
     // The DM's PC: the original host. If the DM leaves, the new Photon master is NOT the DM (DmSession).
     internal static bool IsHost => DmSession.IsDmPc;
 
+    // Practice mode (v0.26.0, Pyrae 2026-12-11): single player is the game's own offline room
+    // (Photon offline mode, one player; NetworkingManager.CreateOfflineRoomIfNeeded). The DM's tools
+    // then work on this PC alone, so a DM can learn them - or set up the players' heroes before a
+    // multiplayer game - without a second player. Commands still go through Send below: offline,
+    // Photon hands the event straight back to this PC, and the game's tick keeps running, so they
+    // run the same way as in multiplayer. Pause, the auto-pause on DM cues and the party-wipe hold
+    // stay multiplayer only (in single player the game's commands don't pass through the
+    // NetworkingManager methods the pause holds). If every player leaves a multiplayer game, the
+    // game itself drops to single player (offline), and practice mode follows.
+    internal static bool IsPractice => Net != null && PhotonNetwork.OfflineMode && PhotonNetwork.InRoom;
+
+    // The DM's tools are on: multiplayer (full DM mode) or single player (practice mode).
+    internal static bool DmTools => IsMultiplayer || IsPractice;
+
     // --- Sending ---------------------------------------------------------
 
     // Broadcasts a command to every PC (including this one). Returns false if not sent.
@@ -94,14 +110,19 @@ internal sealed class DmNetwork : IOnEventCallback
     {
         var net = Net;
 
-        if (net == null || !net.IsMultiplayerGame)
+        if (net == null || !(net.IsMultiplayerGame || IsPractice))
         {
-            DmOverlay.Show($"DM {command}: not in a multiplayer game, nothing sent.");
+            DmOverlay.Show($"DM {command}: not in a game, nothing sent.");
             return false;
         }
 
         var tick = net.CommandTick;
-        var sender = PhotonNetwork.LocalPlayer?.NickName ?? "?";
+        var sender = PhotonNetwork.LocalPlayer?.NickName;
+
+        if (string.IsNullOrEmpty(sender))
+        {
+            sender = "DM";   // single player (practice mode) has no player name
+        }
         var content = new object[3 + args.Length];
 
         content[0] = (int)command;
@@ -175,6 +196,19 @@ internal sealed class DmNetwork : IOnEventCallback
             if (command == DmCommand.NoteDelete)
             {
                 DmNotes.OnDelete(sender, (string)data[3]);
+                return;
+            }
+
+            // Rolls favorites (v0.26.2): the DM's list, stored in the save's variable - applied on arrival.
+            if (command == DmCommand.RollFavorites)
+            {
+                DmRolls.OnFavorites((string)data[3]);
+                return;
+            }
+
+            if (command == DmCommand.RollNever)
+            {
+                DmRolls.OnNever((string)data[3]);
                 return;
             }
 

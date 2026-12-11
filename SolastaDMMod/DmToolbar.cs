@@ -24,7 +24,7 @@ internal static class DmToolbar
     private static GUIStyle _titleStyle, _buttonStyle, _gripStyle;
 
     private static bool Visible =>
-        DmNetwork.IsMultiplayer && DmNetwork.IsHost && (Gui.GameLocation != null || DmTravel.OnCampaignMap);
+        DmNetwork.DmTools && DmNetwork.IsHost && (Gui.GameLocation != null || DmTravel.OnCampaignMap);
 
     // True while the mouse is over the toolbar (or dragging it): map clicks and zoom are ignored.
     internal static bool IsMouseOver()

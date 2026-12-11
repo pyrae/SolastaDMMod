@@ -16,7 +16,7 @@
 ; Uninstall: unins000.exe [/VERYSILENT /SUPPRESSMSGBOXES] [/REMOVEUB] [/REMOVEUMM]
 ;   /REMOVEUB and /REMOVEUMM tick the two uninstall checkboxes (for silent/test runs).
 
-#define AppVer "0.25.2"
+#define AppVer "0.26.3"
 #define UmmVer "0.27.10"
 #define UbVer "1.5.97.127"
 

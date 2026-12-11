@@ -8,6 +8,8 @@ A mod for *Solasta: Crown of the Magister* that lets one person run a multiplaye
 
 **Second monitor:** if the DM has two screens, the DM toolbar, the DM menu and a copy of the combat log move onto the second screen. The game screen stays clear for the map and the action.
 
+**Practice mode:** in single player the DM tools work on the DM's own PC (except Pause), to learn them or get the players' heroes ready before the first session.
+
 **For players:** the PC Menu for rolls, notes and marks, and the game clock, plus voting on travel, encounters and rests.
 
 ## Download it

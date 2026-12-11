@@ -28,9 +28,9 @@ internal static class DmSideline
 
     internal static void RequestSet(GameLocationCharacter character, bool sidelined)
     {
-        if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost)
+        if (!DmNetwork.DmTools || !DmNetwork.IsHost)
         {
-            DmOverlay.Show("Sideline: only the host (DM) can do this, in multiplayer.");
+            DmOverlay.Show("Sideline: only the host (DM) can do this.");
             return;
         }
 
@@ -216,9 +216,9 @@ internal static class DmSideline
 
     private static void StartPlacing(GameLocationCharacter character)
     {
-        if (!DmNetwork.IsMultiplayer || !DmNetwork.IsHost)
+        if (!DmNetwork.DmTools || !DmNetwork.IsHost)
         {
-            DmOverlay.Show("Only the host (DM) can return characters, in multiplayer.");
+            DmOverlay.Show("Only the host (DM) can return characters.");
             return;
         }
 
