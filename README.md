@@ -8,7 +8,7 @@ A mod for *Solasta: Crown of the Magister* that lets one person run a multiplaye
 
 **Second monitor:** if the DM has two screens, the DM toolbar, the DM menu and a copy of the combat log move onto the second screen. The game screen stays clear for the map and the action.
 
-**Practice mode:** in single player the DM tools work on the DM's own PC (except Pause), to learn them or get the players' heroes ready before the first session.
+**Practice mode:** in single player most DM tools work on the DM's own PC (a few work only in multiplayer), to learn them or get the players' heroes ready before the first session.
 
 **For players:** the PC Menu for rolls, notes and marks, and the game clock, plus voting on travel, encounters and rests.
 
@@ -18,7 +18,7 @@ Download the newest release from the [Releases page](https://github.com/pyrae/So
 - the **Setup** download (recommended);
 - or the **Manual-Install** download.
 
-Everyone in the group needs the same version. The downloads include Unity Mod Manager 0.27.10 and Unfinished Business. Solasta's DLCs are recommended: the mod has only been tested with all of them. We think players don't need any DLC, but we haven't been able to test that. If you try it, please tell us how it went.
+Everyone in the group needs the same versions of the DM Mod and Unfinished Business, and the same Unfinished Business settings. The downloads include Unity Mod Manager 0.27.10 and Unfinished Business. Solasta's DLCs are recommended: the mod has only been tested with all of them. We think players don't need any DLC, but we haven't been able to test that. If you try it, please tell us how it went.
 
 Has not been tested with other mods. Not compatible with mods that install their own winhttp.dll.
 
