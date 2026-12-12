@@ -43,6 +43,7 @@ body:
         - DM Mod log: <Solasta game folder>\Mods\SolastaDMMod\Logs\DmMod.log
         - Unity Mod Manager log: <Solasta game folder>\Solasta_Data\Managed\UnityModManager\Log.txt
         - Game log: %USERPROFILE%\AppData\LocalLow\Tactical Adventures\Solasta\Player.log
+        - Setup log (if the problem is with installing): <Solasta game folder>\Mods\SolastaDMMod\install-log.txt
   - type: textarea
     id: other
     attributes:
