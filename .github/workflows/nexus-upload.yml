@@ -1,0 +1,59 @@
+# Uploads a GitHub release's two zips to the Nexus Mods page as new versions
+# of the existing Setup and Manual Install files, and archives the old ones.
+# Runs by itself when a release is published, or by hand for a given tag.
+# Needs the repository secret NEXUSMODS_API_KEY (made on nexusmods.com under
+# Settings > API keys, pasted into GitHub by the owner).
+name: Upload release to Nexus Mods
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to upload (for example v0.26.4)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Download the release zips
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$TAG" in v[0-9]*) ;; *) echo "Unexpected tag: $TAG"; exit 1 ;; esac
+          VER="${TAG#v}"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern "SolastaDMMod-$VER-Setup.zip" \
+            --pattern "SolastaDMMod-$VER-Manual-Install.zip"
+          ls -l
+          echo "VER=$VER" >> "$GITHUB_ENV"
+
+      - name: Upload Setup to Nexus Mods
+        uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
+        with:
+          api_key: ${{ secrets.NEXUSMODS_API_KEY }}
+          file_id: 8576247
+          filename: SolastaDMMod-${{ env.VER }}-Setup.zip
+          display_name: SolastaDMMod ${{ env.VER }} Setup
+          version: ${{ env.VER }}
+          category: main
+          archive_existing_version: true
+          update_mod_version: true
+
+      - name: Upload Manual Install to Nexus Mods
+        uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
+        with:
+          api_key: ${{ secrets.NEXUSMODS_API_KEY }}
+          file_id: 8576250
+          filename: SolastaDMMod-${{ env.VER }}-Manual-Install.zip
+          display_name: SolastaDMMod ${{ env.VER }} Manual Install
+          version: ${{ env.VER }}
+          category: main
+          archive_existing_version: true
