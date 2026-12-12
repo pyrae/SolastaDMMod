@@ -7,6 +7,7 @@ What changed in each version of the Solasta DM Mod, newest first. The same list 
 - Pause, the auto-pause on DM cues and the party-wipe hold work in multiplayer only. In practice mode, Pause shows a note instead.
 - Reaction prompts for the DM's own heroes now show during the turn of a monster the DM controls (in practice mode a hero's Counterspell prompt stayed hidden, so the spell and the turn never finished).
 - Roll favorites and "Never rolls" are kept in each save (they were kept on the DM's PC for every save).
+- The DM menus leave out monsters, spells, traps and the frost and plant effects from DLCs the game doesn't have. In multiplayer the host's DLCs count. The Items list already worked this way.
 
 ## 0.25: area and campaign-map notes, marks, Edit Spawn
 - **Notes** cover an area (click = one square, drag = a rectangle); the area is shaded while the note's text is open. Notes also work on the campaign map. DM-only notes are yellow.

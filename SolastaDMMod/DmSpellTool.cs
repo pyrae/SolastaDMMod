@@ -528,12 +528,22 @@ internal static class DmSpellTool
         // Left out (Pyrae, 2026-11-08, from the export): spells the game marks unfinished or hidden,
         // and Unfinished Business's internal "SpellPower..." helpers (class features stored as
         // spells, not real spells).
+        var notOwned = 0;
+
         foreach (var spell in DatabaseRepository.GetDatabase<SpellDefinition>())
         {
             if (spell == null || spell.EffectDescription == null || !spell.Implemented
                 || (spell.GuiPresentation != null && spell.GuiPresentation.Hidden)
                 || spell.Name.StartsWith("SpellPower", StringComparison.Ordinal))
             {
+                continue;
+            }
+
+            // v0.26.4 (Pyrae 12-11): only spells from content this game has (the game's own check:
+            // the host's DLCs in multiplayer, this PC's in single player).
+            if (!spell.IsContentAvailable)
+            {
+                notOwned++;
                 continue;
             }
 
@@ -561,6 +571,7 @@ internal static class DmSpellTool
         }
 
         _all = Arrange(_all);
+        Main.Log($"Spell list built: {_all.Count} spells; left out (DLC this game doesn't have): {notOwned}");
 
         FilterOptions["Class"] = new[] { "All" }.Concat(_all.SelectMany(x => x.Classes).Distinct().OrderBy(x => x)).ToList();
         FilterOptions["Level"] = new[] { "All" }.Concat(_all.Select(x => x.LevelText).Distinct()

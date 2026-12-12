@@ -232,7 +232,20 @@ internal static class DmLooks
     // Short words for the effects the panel offers (one per source).
     internal static readonly string[] PanelEffects = { "frost", "fire", "air", "earth", "fey", "ghost", "spectral", "light", "plant" };
 
-    internal static MonsterDefinition FindMonsterPublic(string name) => FindMonster(name);
+    internal static MonsterDefinition FindMonsterPublic(string name) => FindEffectSource(name);
+
+    // v0.26.4 (DLC ownership, Pyrae 12-11): a look may only borrow an effect or shader from a creature
+    // whose content pack this game has (the game's own check: the host's DLCs in multiplayer, this
+    // PC's in single player - the same on every PC, so looks stay in step). "frost" (Ice Elemental)
+    // needs Palace of Ice, "plant" (Shambling Mound) Lost Valley.
+    internal static MonsterDefinition FindEffectSource(string name)
+    {
+        var m = FindMonster(name);
+        return m != null && m.IsContentAvailable ? m : null;
+    }
+
+    internal static bool EffectAvailable(string word) =>
+        Effects.TryGetValue(word, out var source) && FindEffectSource(source) != null;
 
     // Parses "[look: ...]". Unknown words are logged and skipped.
     internal static Look Parse(string body, string who)
@@ -427,7 +440,7 @@ internal static class DmLooks
         }
         else if (look.Effect.Length > 0)
         {
-            var source = FindMonster(look.Effect);
+            var source = FindEffectSource(look.Effect);
             var reference = source?.MonsterPresentation != null ? ParticlesRef(source.MonsterPresentation) : null;
 
             if (reference != null && reference.RuntimeKeyIsValid())
@@ -438,7 +451,7 @@ internal static class DmLooks
             }
             else
             {
-                notes.Add($"effect from {look.Effect}: NOT FOUND or it has no effect");
+                notes.Add($"effect from {look.Effect}: NOT FOUND, it has no effect, or it needs a DLC this game doesn't have");
             }
         }
 
@@ -456,7 +469,7 @@ internal static class DmLooks
             if (look.ShaderFrom.Length > 0 || !hasOwn)
             {
                 var sourceName = look.ShaderFrom.Length > 0 ? look.ShaderFrom : DefaultShaderSource;
-                var source = FindMonster(sourceName);
+                var source = FindEffectSource(sourceName);
                 var reference = source?.MonsterPresentation != null ? ShaderRef(source.MonsterPresentation) : null;
 
                 if (reference != null && reference.RuntimeKeyIsValid())

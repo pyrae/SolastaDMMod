@@ -1,11 +1,11 @@
-SOLASTA DM MOD 0.26.3 - MANUAL INSTALL
+SOLASTA DM MOD 0.26.4 - MANUAL INSTALL
 ======================================
 
 This mod lets one person run a Solasta multiplayer game as a live
 Dungeon Master (DM). You'll join the DM's game as a player.
 
 This guide is for installing by hand. An easier route is the separate
-download SolastaDMMod-0.26.3-Setup.zip (a normal Windows Setup wizard).
+download SolastaDMMod-0.26.4-Setup.zip (a normal Windows Setup wizard).
 
 Installing by hand takes about 15 minutes. Do the steps in order.
 Everything you need (except the game) is in the "files" folder next to
@@ -120,7 +120,7 @@ STEP 6 - CHECK EVERYTHING LOADS
 2. Press Ctrl+F10 to open Unity Mod Manager's window inside the game.
 3. Check that both of these are listed, turned on, and show these versions:
        Unfinished Business ... 1.5.97.127
-       Solasta DM Mod ........ 0.26.3
+       Solasta DM Mod ........ 0.26.4
    The DM Mod version MUST match the DM's exactly, or the game can go out
    of sync.
 

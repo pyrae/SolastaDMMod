@@ -418,6 +418,11 @@ internal static class DmLooksPanel
 
         foreach (var word in DmLooks.PanelEffects)
         {
+            if (!DmLooks.EffectAvailable(word))
+            {
+                continue;   // v0.26.4: its creature is from a DLC this game doesn't have
+            }
+
             var source = DmLooks.Effects[word];
             EffectButton(word, !_look.NoEffect && string.Equals(_look.Effect, source, StringComparison.OrdinalIgnoreCase),
                 () => { _look.NoEffect = false; _look.Effect = source; });

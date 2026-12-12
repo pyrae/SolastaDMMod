@@ -125,6 +125,7 @@ internal static class DmTraps
         // (the "_DM" version when there is one).
         var traps = DatabaseRepository.GetDatabase<EnvironmentEffectDefinition>()
             .Where(t => t != null && t.InDungeonEditor && t.EffectDescription != null
+                        && t.IsContentAvailable   // v0.26.4: only content this game has (DLC check)
                         && !t.Name.StartsWith(DmSpellTool.WrapperPrefix, StringComparison.Ordinal))
             .GroupBy(TitleOf)
             .Select(g => g.OrderBy(t => t.Name.EndsWith("_DM", StringComparison.Ordinal) ? 0 : 1).ThenBy(t => t.Name).First());

@@ -54,6 +54,7 @@ internal static class DmSpawnMenu
     private static bool _filtersChanged = true;
     private static int _openDropdown;            // 0 none, 1 CR, 2 type, 3 list, 4 faction
     private static string _listFilter = "All";
+    private static int _notOwned;                 // v0.26.4: monsters left out (DLC this game doesn't have)
     private static string _factionFilter = "All";
     private static Rect _dropdownButtonRect;      // the open filter's button (menu-area coordinates)
     private static GUIStyle _filterStyle;
@@ -533,7 +534,7 @@ internal static class DmSpawnMenu
                 }
             }
 
-            Main.Log($"Spawn list built: {_all.Count} entries, database {db.ElementsCount}; campaign '{campaign?.Title}' has {users.Count} custom monsters"
+            Main.Log($"Spawn list built: {_all.Count} entries, database {db.ElementsCount}; left out (DLC this game doesn't have): {_notOwned}; campaign '{campaign?.Title}' has {users.Count} custom monsters"
                      + $"; not in the database: {(missing.Count == 0 ? "none" : string.Join(", ", missing))}"
                      + $"; hidden: {(hidden.Count == 0 ? "none" : string.Join(", ", hidden))}"
                      + $"; other not listed: {(notListed.Count == 0 ? "none" : string.Join(", ", notListed))}");
@@ -606,10 +607,20 @@ internal static class DmSpawnMenu
         var families = DatabaseRepository.GetDatabase<CharacterFamilyDefinition>();
         _all = new List<Entry>();
 
+        _notOwned = 0;
+
         foreach (var monster in DatabaseRepository.GetDatabase<MonsterDefinition>())
         {
             if (monster == null || (monster.GuiPresentation != null && monster.GuiPresentation.Hidden))
             {
+                continue;
+            }
+
+            // v0.26.4 (Pyrae 12-11): only creatures from content this game has - the game's own check
+            // (the host's DLCs in multiplayer, this PC's in single player), as the Dungeon Maker does.
+            if (!monster.IsContentAvailable)
+            {
+                _notOwned++;
                 continue;
             }
 
