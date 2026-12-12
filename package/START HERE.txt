@@ -40,7 +40,7 @@ CHECKING THE FILE IS GENUINE (CHECKSUM)
 ---------------------------------------
 1. Open PowerShell in the unzipped folder: hold Shift, right-click an
    empty spot in the folder -> "Open PowerShell window here". (Or click
-   File Explorer's address bar, type powershell and press Enter.)
+   File Explorer's address bar, type powershell.exe and press Enter.)
 2. Type this and press Enter:
        Get-FileHash .\SolastaDMMod-0.26.4-Setup.exe
 3. Compare the long "Hash" with the one for the same file in CHECKSUMS.txt
