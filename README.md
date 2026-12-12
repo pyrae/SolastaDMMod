@@ -18,7 +18,7 @@ Download the newest release from the [Releases page](https://github.com/pyrae/So
 - the **Setup** download (recommended);
 - or the **Manual-Install** download.
 
-Everyone in the group needs the same version. The downloads include Unity Mod Manager 0.27.10 and Unfinished Business. Solasta's DLCs are recommended: the mod has only been tested with all of them. We think players don't need any DLC and the DM needs the ones their campaign uses, but we haven't been able to test that. If you try it, please tell us how it went.
+Everyone in the group needs the same version. The downloads include Unity Mod Manager 0.27.10 and Unfinished Business. Solasta's DLCs are recommended: the mod has only been tested with all of them. We think players don't need any DLC, but we haven't been able to test that. If you try it, please tell us how it went.
 
 Has not been tested with other mods. Not compatible with mods that install their own winhttp.dll.
 
@@ -40,4 +40,4 @@ MIT License - see [LICENSE](LICENSE).
 
 ## Support
 
-The DM Mod is free. If you'd like to support it, you can leave a tip on [Ko-fi](https://ko-fi.com/pyrae).
+The DM Mod is free. If you'd like to support it, please leave a tip on [Ko-fi](https://ko-fi.com/pyrae).
