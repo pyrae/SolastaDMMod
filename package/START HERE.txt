@@ -17,7 +17,7 @@ Then double-click SolastaDMMod-0.26.4-Setup.exe
    To remove the mod later: Windows Settings -> Apps -> Installed apps ->
    Solasta DM Mod -> Uninstall.
 
-If you'd rather install by hand, there's a separate download for that:
+If you'd rather use Manual Install, there's a separate download for that:
 SolastaDMMod-0.26.4-Manual-Install.zip
 
 When you're done: start Solasta, press Ctrl+F10, and check that

@@ -4,10 +4,10 @@ SOLASTA DM MOD 0.26.4 - MANUAL INSTALL
 This mod lets one person run a Solasta multiplayer game as a live
 Dungeon Master (DM). You'll join the DM's game as a player.
 
-This guide is for installing by hand. An easier route is the separate
+This is the Manual Install guide. An easier route is the separate
 download SolastaDMMod-0.26.4-Setup.zip (a normal Windows Setup wizard).
 
-Installing by hand takes about 15 minutes. Do the steps in order.
+Manual Install takes about 15 minutes. Do the steps in order.
 Everything you need (except the game) is in the "files" folder next to
 this guide, so there's nothing else to download.
 
