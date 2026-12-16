@@ -15,7 +15,7 @@ Unfinished Business
   MIT License - see LICENSES\UnfinishedBusiness-LICENSE.txt
   Included unchanged: in the Manual-Install download as
   files\SolastaUnfinishedBusiness-1.5.97.127.zip; in the Setup download
-  inside SolastaDMMod-0.26.4-Setup.exe (the same files, unpacked).
+  inside SolastaDMMod-0.26.5-Setup.exe (the same files, unpacked).
 
 Unity Mod Manager
   by newman55
@@ -24,7 +24,7 @@ Unity Mod Manager
   Included unchanged: in the Manual-Install download as
   files\UnityModManager-21-0-27-10-1706691146.zip.
   (The Manual-Install download's files\UnityModManager\ folder and
-  SolastaDMMod-0.26.4-Setup.exe hold files taken from that installer:
+  SolastaDMMod-0.26.5-Setup.exe hold files taken from that installer:
   winhttp.dll is its winhttp_x64.dll; Config.xml and doorstop_config.ini
   are the Solasta setup that Unity Mod Manager itself writes.)
 

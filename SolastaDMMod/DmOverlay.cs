@@ -51,6 +51,7 @@ internal sealed class DmOverlay : MonoBehaviour
 
         _wasOnLocation = onLocation;
 
+        DmStuckKeys.Update();   // every PC: a Shift / Ctrl / Alt the game wrongly thinks is held
         DmCombatLog.Track();
         DmKeys.Update();   // first: notes an Esc meant for the DM tools before they cancel
         DmSpawnMenu.Update();

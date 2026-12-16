@@ -29,7 +29,19 @@ internal static class DmInputMainClickPatch
 [HarmonyPatch(typeof(CursorManager), nameof(CursorManager.OnDisarmMainPointer))]
 internal static class DmInputMainReleasePatch
 {
-    private static bool Prefix(CursorManager __instance) =>
+    private static bool Prefix(CursorManager __instance)
+    {
+        if (GameMayHandle(__instance))
+        {
+            return true;
+        }
+
+        // The game doesn't hear about this release, so end its drag here (see DmCursorDrag).
+        DmCursorDrag.End(__instance.CurrentCursor);
+        return false;
+    }
+
+    private static bool GameMayHandle(CursorManager __instance) =>
         !DmToolbar.IsMouseOver()
         && !DmSpellTool.HandleMapClick(__instance.CurrentCursor, isMainClick: false)
         && !DmTeleport.HandleMapClick(__instance.CurrentCursor, isMainClick: false)
@@ -88,6 +100,36 @@ internal static class DmInputMainDragPatch
     private static bool Prefix() => !(DmSpawnMenu.CoversMap || DmSpawnMenu.IsPlacing || DmSpellTool.IsTargeting || DmTeleport.IsTargeting || DmControl.IsTargeting || DmItems.IsTargeting || DmTurns.IsTargeting || DmHide.IsTargeting || DmSideline.IsTargeting || DmNotes.IsTargeting || DmLooksPanel.IsTargeting || DmToolbar.IsMouseOver());
 }
 
+// The map cursor has its own "dragging" flag. While it is on, the game stops working out what the mouse
+// is over (CursorLocation.RefreshHover): no door highlight, no interaction. Only a drag's release or a
+// cursor change clears it - a plain click doesn't. So whenever this mod keeps a release from the game,
+// or stops a stuck drag, it has to end the cursor's drag too.
+internal static class DmCursorDrag
+{
+    private static readonly AccessTools.FieldRef<CursorLocation, bool> Started = AccessTools.FieldRefAccess<CursorLocation, bool>("mainDragStarted");
+    private static readonly AccessTools.FieldRef<CursorLocationExploration, bool> BoxDragging = AccessTools.FieldRefAccess<CursorLocationExploration, bool>("isDragging");
+    private static readonly AccessTools.FieldRef<CursorLocationExploration, RectTransform> Box = AccessTools.FieldRefAccess<CursorLocationExploration, RectTransform>("selectionRectangle");
+
+    internal static void End(Cursor cursor)
+    {
+        if (cursor is CursorLocation location)
+        {
+            Started(location) = false;
+        }
+
+        if (cursor is CursorLocationExploration exploration)
+        {
+            BoxDragging(exploration) = false;
+            var box = Box(exploration);
+
+            if (box != null)
+            {
+                box.gameObject.SetActive(false);   // the selection box
+            }
+        }
+    }
+}
+
 // v0.25.1: on the campaign map a left-button drag pans the map (View.OnDragMainPointer tells the
 // camera before the cursor, so the cursor patch above didn't stop it). While placing a map note,
 // skip it so a drag draws the note's rectangle instead (Pyrae, 12-07: moving the mouse moved the map).
@@ -105,10 +147,12 @@ internal static class DmInputViewDragPatch
 
     private static bool Prefix(View __instance)
     {
-        if (!Input.GetMouseButton(0))
+        // The frame the button is released is a normal end of a drag: the game ends it itself right after.
+        if (!Input.GetMouseButton(0) && !Input.GetMouseButtonUp(0))
         {
             Armed(__instance) = false;
             Dragged(__instance) = false;
+            DmCursorDrag.End(ServiceRepository.GetService<ICursorService>()?.CurrentCursor);
 
             if (Time.unscaledTime >= _nextLog)
             {
