@@ -36,26 +36,7 @@ internal static class DmKeys
         {
             _escFrame = Time.frameCount;
         }
-
-        // v0.25.1 check (Pyrae, 12-07: letters typed in a note on the campaign map seemed to move the
-        // map): while a DM menu is open, log the typed keys and whether the typing guard was on,
-        // at most one line per second.
-        if ((DmSpawnMenu.IsOpen || DmPlayerMenu.IsOpen) && !string.IsNullOrEmpty(Input.inputString))
-        {
-            _typed += Input.inputString;
-
-            if (Time.unscaledTime >= _nextTypedLog)
-            {
-                _nextTypedLog = Time.unscaledTime + 1f;
-                Main.Log($"Keys typed '{_typed.Replace("\r", "").Replace("\n", "")}' with a DM menu open: typing guard {(Typing ? "ON (game keys held back)" : "OFF")}, "
-                    + $"text box focus {GUIUtility.keyboardControl}, {(DmTravel.OnCampaignMap ? "campaign map" : "location")}.");
-                _typed = string.Empty;
-            }
-        }
     }
-
-    private static string _typed = string.Empty;
-    private static float _nextTypedLog;
 
     // This frame's Esc belongs to the DM tools. The game may read its keys before or after our
     // Update, so both "still busy" and "just cancelled" (this frame or the one before) count.

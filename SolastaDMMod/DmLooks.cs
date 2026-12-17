@@ -135,9 +135,6 @@ internal static class DmLooks
     internal static Look LookFor(MonsterDefinition definition) =>
         definition != null && Looks.TryGetValue(definition.Name, out var look) ? look : null;
 
-    internal static float ScaleFor(MonsterDefinition definition) =>
-        definition != null && Looks.TryGetValue(definition.Name, out var look) ? look.Scale : 1f;
-
     // v0.24.3: the look a monster shows right now - its own live look (Looks panel) if it has one, else
     // its custom monster's tag look. Null = its normal look.
     internal static Look EffectiveLook(RulesetCharacterMonster monster) =>
@@ -532,8 +529,8 @@ internal static class DmLooksScalePatch
     }
 }
 
-// v0.24.1 diagnostic: when the game loads a tagged custom monster into its database (or skips it
-// because one with that internal name is already there).
+// Logs a tagged custom monster the game skipped (one with that internal name was already there) or
+// couldn't load when its campaign loaded.
 [HarmonyPatch(typeof(UserCampaign), nameof(UserCampaign.LoadUserMonster))]
 internal static class DmLooksLoadUserMonsterPatch
 {
@@ -562,8 +559,14 @@ internal static class DmLooksLoadUserMonsterPatch
 
             var db = DatabaseRepository.GetDatabase<MonsterDefinition>();
             var now = db.TryGetElement(userMonster.InternalName, out var def);
+
+            if (now && !__state)
+            {
+                return;   // loaded normally
+            }
+
             Main.Log($"Looks: campaign '{__instance.Title}' loads {userMonster.InternalName} '{userMonster.Title}': "
-                     + (__state ? "already in the database - skipped by the game" : now ? "added to the database" : "NOT in the database after loading")
+                     + (__state ? "already in the database - skipped by the game" : "NOT in the database after loading")
                      + (now && def.GuiPresentation != null ? $" (title '{def.GuiPresentation.Title}', hidden {def.GuiPresentation.Hidden})" : string.Empty));
         }
         catch (Exception ex)
@@ -900,31 +903,6 @@ internal static class DmLooksLive
         {
             return null;
         }
-    }
-
-    internal static string TagFor(ulong id)
-    {
-        try
-        {
-            if (id != 0 && All.ContainsKey(id))
-            {
-                var raw = _cachedRaw ?? string.Empty;
-
-                foreach (var line in raw.Split('\n'))
-                {
-                    if (line.StartsWith(id.ToString(CultureInfo.InvariantCulture) + "\t", StringComparison.Ordinal))
-                    {
-                        return line.Substring(line.IndexOf('\t') + 1);
-                    }
-                }
-            }
-        }
-        catch
-        {
-            // fall through
-        }
-
-        return null;
     }
 
     // Every PC, on arrival of the DM's change. tag null = back to its normal look.

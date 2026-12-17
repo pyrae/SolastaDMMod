@@ -21,7 +21,7 @@ internal static class DmToolbar
     private static string _loadedFor;
     private static bool _dragging, _resizing;
     private static Vector2 _dragOffset;
-    private static GUIStyle _titleStyle, _buttonStyle, _gripStyle;
+    private static GUIStyle _titleStyle, _buttonStyle;
 
     private static bool Visible =>
         DmNetwork.DmTools && DmNetwork.IsHost && (Gui.GameLocation != null || DmTravel.OnCampaignMap);
@@ -300,6 +300,5 @@ internal static class DmToolbar
 
         _titleStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, alignment = TextAnchor.MiddleCenter };
         _buttonStyle = new GUIStyle(GUI.skin.button) { fontStyle = FontStyle.Bold, wordWrap = true };
-        _gripStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, alignment = TextAnchor.LowerRight };
     }
 }

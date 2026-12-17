@@ -26,8 +26,6 @@ internal sealed class DmOverlay : MonoBehaviour
 
     private void Update()
     {
-        DmPause.UpdateCursorReset();
-
         // Leaving a map clears any pause (held commands belong to the old map). The DM menu closes
         // once on leaving; on the campaign map it may be opened again for the Travel tab (v0.21.0).
         var onLocation = Gui.GameLocation != null;
@@ -70,7 +68,6 @@ internal sealed class DmOverlay : MonoBehaviour
         DmNotes.Update();
         Main.CheckPatchOrderOnce();
         DmLooksPanel.Update();
-        DmSettings.Update();
         DmSurprise.Update();
         DmTravel.Update();
         DmVote.Update();

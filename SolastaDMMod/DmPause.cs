@@ -176,12 +176,6 @@ internal static class DmPause
         Held.Clear();
     }
 
-    // Kept so DmOverlay's per-frame call still compiles; nothing to reset any more, because
-    // map clicks are now stopped before they become commands.
-    internal static void UpdateCursorReset()
-    {
-    }
-
     // --- Mouse level ---------------------------------------------------------
 
     // Returns true if a click on the map must be ignored.

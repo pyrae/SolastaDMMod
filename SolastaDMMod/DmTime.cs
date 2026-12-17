@@ -318,7 +318,7 @@ internal static class DmCues
 
     internal static string PlayerText => PlayerPrefix + Suffix;
 
-    // v0.23.1 measuring (cue pause didn't fire in the 11-27 test): is the lore step hooked?
+    // One log line at startup: is the lore step hooked? (If not, DM cues can't pause the game.)
     internal static void ReportHook()
     {
         try
@@ -337,9 +337,7 @@ internal static class DmCues
 
     internal static void OnLore(string text)
     {
-        // v0.23.1 measuring: every lore text exactly as the game hands it to its lore step.
-        var tail = text == null ? string.Empty : string.Join(" ", text.Substring(Math.Max(0, text.Length - 10)).Select(c => ((int)c).ToString("X")));
-        Main.Log($"Lore shown: \"{text}\" (length {text?.Length ?? 0}, last chars {tail}) - cue: {(IsCue(text) ? "yes" : "no")}, multiplayer: {DmNetwork.IsMultiplayer}");
+        Main.Log($"Lore shown: \"{text}\" - cue: {(IsCue(text) ? "yes" : "no")}, multiplayer: {DmNetwork.IsMultiplayer}");
 
         DmCombatLog.WriteLore(text);
 

@@ -14,7 +14,7 @@ public static class Main
     {
         ModEntry = modEntry;
 
-        // Install our patches to the game's code (currently: holding commands while paused).
+        // Install our patches to the game's code (every [HarmonyPatch] class in the mod).
         new Harmony(modEntry.Info.Id).PatchAll(typeof(Main).Assembly);
 
         // Listen for our DM network messages from now on.

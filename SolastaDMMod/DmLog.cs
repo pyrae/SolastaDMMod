@@ -27,7 +27,7 @@ internal static class DmLog
     private static Vector2 _scroll;
     private static bool _stick = true;
 
-    private static GUIStyle _textStyle, _titleStyle, _gripStyle;
+    private static GUIStyle _textStyle, _titleStyle;
 
     private sealed class Piece
     {
@@ -583,6 +583,5 @@ internal static class DmLog
 
         _textStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, richText = false, wordWrap = false, padding = new RectOffset(0, 0, 2, 2) };
         _titleStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, alignment = TextAnchor.MiddleCenter };
-        _gripStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.LowerRight };
     }
 }

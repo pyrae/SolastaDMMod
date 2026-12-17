@@ -108,7 +108,7 @@ internal static class DmSpawnMenu
     private static string PrefKey => "SolastaDMMod.Menu." + DmMonitor.PrefSuffix;   // main screen / second monitor
     private static GUIStyle _titleStyle;
     private static GUIStyle _rowStyle, _rowSelectedStyle, _rowRightStyle;
-    private static GUIStyle _labelStyle, _bigButtonStyle, _countStyle, _gripStyle;
+    private static GUIStyle _labelStyle, _bigButtonStyle, _countStyle;
 
     internal static bool IsOpen => _open;
     internal static bool IsPlacing => _placing;
@@ -1510,7 +1510,6 @@ internal static class DmSpawnMenu
         _labelStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.MiddleLeft, wordWrap = false };
         _bigButtonStyle = new GUIStyle(GUI.skin.button) { fontSize = 18, padding = new RectOffset(6, 6, 4, 4) };
         _countStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-        _gripStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.LowerRight };
 
         _rowStyle = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.MiddleLeft };
         _rowStyle.normal.textColor = new Color(1f, 0.45f, 0.45f);

@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 
 namespace SolastaDMMod;
@@ -199,10 +198,6 @@ internal static class DmSettings
     }
 
     // --- A player's own settings (PC Menu -> Settings, v0.22.1) -----------------------------------
-
-    internal static void Update()
-    {
-    }
 
     internal static void DrawPlayerPanel(GUIStyle labelStyle, GUIStyle buttonStyle)
     {
