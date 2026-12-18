@@ -4,30 +4,25 @@ CREDITS
 Solasta DM Mod
   by Pyrae
   https://github.com/pyrae/SolastaDMMod
-  MIT License - see LICENSES\SolastaDMMod-LICENSE.txt
+  MIT License - see LICENSE.txt
 
-Unfinished Business
+The DM Mod runs with these, which are NOT included in this download:
+
+Finishing Business
   by its authors and contributors
-  https://github.com/EnderWiggin/SolastaUnfinishedBusiness
-  From EnderWiggin's GitHub repository, a fork of jayleew's
-  (https://github.com/jayleew/SolastaUnfinishedBusiness), which is a fork of
-  VenomousBanshee's original (https://github.com/VenomousBanshee/SolastaUnfinishedBusiness).
-  MIT License - see LICENSES\UnfinishedBusiness-LICENSE.txt
-  Included unchanged: in the Manual-Install download as
-  files\SolastaUnfinishedBusiness-1.5.97.127.zip; in the Setup download
-  inside SolastaDMMod-0.26.5-Setup.exe (the same files, unpacked).
+  https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness
+  It continues Unfinished Business: a fork of EnderWiggin's
+  (https://github.com/EnderWiggin/SolastaUnfinishedBusiness), a fork of
+  jayleew's (https://github.com/jayleew/SolastaUnfinishedBusiness), which
+  is a fork of VenomousBanshee's original
+  (https://github.com/VenomousBanshee/SolastaUnfinishedBusiness).
+  MIT License.
 
 Unity Mod Manager
   by newman55
   https://github.com/newman55/unity-mod-manager
-  MIT License - see LICENSES\UnityModManager-LICENSE.txt
-  Included unchanged: in the Manual-Install download as
-  files\UnityModManager-21-0-27-10-1706691146.zip.
-  (The Manual-Install download's files\UnityModManager\ folder and
-  SolastaDMMod-0.26.5-Setup.exe hold files taken from that installer:
-  winhttp.dll is its winhttp_x64.dll; Config.xml and doorstop_config.ini
-  are the Solasta setup that Unity Mod Manager itself writes.)
+  MIT License.
 
 Solasta DM Mod is not affiliated with or endorsed by the authors of
-Unfinished Business or Unity Mod Manager, or by Tactical Adventures,
-the makers of Solasta: Crown of the Magister.
+Finishing Business, Unfinished Business or Unity Mod Manager, or by
+Tactical Adventures, the makers of Solasta: Crown of the Magister.

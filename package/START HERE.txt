@@ -1,50 +1,123 @@
-SOLASTA DM MOD 0.26.5 - START HERE
-==================================
+SOLASTA DM MOD <version> - START HERE
+====================================
 
-This package sets up Solasta so you can join a game run by a live
-Dungeon Master (DM). It contains everything you need except the game:
-Unity Mod Manager 0.27.10, Unfinished Business 1.5.97.127, the DM's
-Unfinished Business settings and Solasta DM Mod 0.26.5.
+This mod lets one person run a Solasta multiplayer game as a live
+Dungeon Master (DM). Everyone in the game, the DM and every player,
+installs it.
 
-You need Solasta: Crown of the Magister with ALL FOUR DLCs (Primal Calling,
-Lost Valley, Palace of Ice and Inner Strength).
-
-First unzip the whole zip (right-click it -> Extract All).
-Then double-click SolastaDMMod-0.26.5-Setup.exe
-   A normal Windows Setup wizard finds your game, asks a question or two
-   if something is already installed, and installs everything. It never
-   deletes your files: anything it replaces is kept as a backup.
-   To remove the mod later: Windows Settings -> Apps -> Installed apps ->
-   Solasta DM Mod -> Uninstall.
-
-If you'd rather use Manual Install, there's a separate download for that:
-SolastaDMMod-0.26.5-Manual-Install.zip
-
-When you're done: start Solasta, press Ctrl+F10, and check that
-Unfinished Business 1.5.97.127 and Solasta DM Mod 0.26.5 are listed.
+Installing takes about 10 minutes. Do the steps in order.
 
 
-WINDOWS WARNINGS (these are expected)
--------------------------------------
-- Setup isn't digitally signed (signing costs money), so Windows may show
-  "Windows protected your PC". Click "More info", then "Run anyway".
-- If the zip was copied from another PC, Windows may say "These files might
-  be harmful to your computer". Click OK.
-- Tip: BEFORE you unzip, right-click the zip -> Properties -> tick
-  "Unblock" (bottom of the General tab) -> OK. That stops most of these
-  warnings for the files inside.
-The checksum below is how you confirm the file is the real one.
+WHAT YOU NEED
+-------------
+1. Solasta: Crown of the Magister with ALL FOUR DLCs:
+   Primal Calling, Lost Valley, Palace of Ice and Inner Strength.
+   (The "Lightbringers Edition" on Steam includes all of them.)
+   The mod has only been tested with every DLC installed.
+2. Unity Mod Manager, the latest version, from Nexus Mods:
+   https://www.nexusmods.com/site/mods/21
+3. Finishing Business, the latest release, from its Releases page:
+   https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/releases
+4. This download, unzipped (right-click the zip -> Extract All).
 
 
-CHECKING THE FILE IS GENUINE (CHECKSUM)
----------------------------------------
-1. Open PowerShell in the unzipped folder: hold Shift, right-click an
-   empty spot in the folder -> "Open PowerShell window here". (Or click
-   File Explorer's address bar, type powershell.exe and press Enter.)
-2. Type this and press Enter:
-       Get-FileHash .\SolastaDMMod-0.26.5-Setup.exe
-3. Compare the long "Hash" with the one for the same file in CHECKSUMS.txt
-   AND with the one in the release notes on the DM Mod's Releases page.
-   They must be exactly the same.
+STEP 1 - INSTALL UNITY MOD MANAGER AND FINISHING BUSINESS
+---------------------------------------------------------
+Follow Finishing Business's own install guide:
+https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/blob/develop/Documentation/Install.md
 
-Credits and licenses: see CREDITS.txt and the LICENSES folder.
+When you're done, your game folder has a "Mods" folder with a
+"SolastaUnfinishedBusiness" folder in it. (Finishing Business keeps that
+folder name.)
+
+
+STEP 2 - INSTALL THE DM MOD
+---------------------------
+1. Find your game folder:
+   - Steam: right-click Solasta in your library -> Manage ->
+     Browse local files.
+   - GOG Galaxy: open Solasta -> click the settings icon next to Play ->
+     Manage installation -> Show folder.
+2. Drag the SolastaDMMod folder from this download into the game's
+   "Mods" folder.
+3. Check it's right: you should now have
+       Mods\SolastaDMMod\SolastaDMMod.dll
+       Mods\SolastaDMMod\Info.json
+
+
+STEP 3 - CHECK EVERYTHING LOADS
+-------------------------------
+1. Start Solasta.
+2. Press Ctrl+F10 to open Unity Mod Manager's window inside the game.
+3. Check that Finishing Business and Solasta DM Mod are both listed and
+   turned on. Both versions must match the DM's exactly.
+
+If the DM Mod finds a problem (for example Finishing Business is missing
+or too old), it shows a message at the main menu saying what to do, and
+stays off until it's fixed.
+
+
+SETTINGS
+--------
+You don't need to set anything up. When you join the DM's game, Finishing
+Business gives you the DM's settings by itself. If it asks to restart the
+game with the DM's settings, say yes.
+
+
+STEP 4 - JOIN THE GAME
+----------------------
+1. The DM hosts a multiplayer game.
+2. Join it from Solasta's multiplayer menu.
+3. Once you're in, you'll see a small "PC Menu" box. Click it to open it:
+   the DM can ask you for rolls there, and it shows the game's clock.
+
+
+WHAT'S DIFFERENT WITH A LIVE DM
+-------------------------------
+- The DM can PAUSE the game. While paused you can still use Esc, I
+  (inventory), M (map), J (journal) and the camera.
+- "Somethings Up... - DM" on screen means the party reached a spot the DM
+  set up. The game pauses; wait for the DM to describe what happens.
+- "DM - Rolling..." means the DM is rolling for you in secret.
+- Monsters may appear, spells and traps may go off with no visible caster,
+  items may appear or vanish, and time may jump ahead. That's the DM.
+- Group decisions are VOTES: left-click to vote, right-click to take your
+  vote back. This covers where to travel (pick a place and pace, then
+  click Travel in your travel window), what to do in road encounters
+  (Fight / Ambush / Avoid / Proceed) and resting. The DM makes the call.
+- To leave an area, the whole party must stand in the exit zone together.
+- If everyone goes down, the game pauses and the DM decides what happens.
+
+
+WHEN THE DM MOD UPDATES
+-----------------------
+Your DM Mod and Finishing Business versions must always match the DM's.
+When the DM Mod changes, replace the two files in Mods\SolastaDMMod
+(SolastaDMMod.dll and Info.json) with the new ones. When Finishing
+Business changes, update it by its own guide (Step 1). Then restart
+Solasta completely and check the versions in Ctrl+F10 (Step 3).
+
+
+IF SOMETHING GOES WRONG
+-----------------------
+- Mod not listed in Ctrl+F10: check the folder path in Step 2. The files
+  must be directly inside Mods\SolastaDMMod, not in a folder within it.
+- Ctrl+F10 does nothing, or Finishing Business won't load: check you
+  have the latest Unity Mod Manager and Finishing Business, and see
+  Finishing Business's install guide (Step 1).
+- Game won't load or is out of sync: check all versions match (Step 3).
+- Report bugs to the DM and attach this file from your game folder:
+       Mods\SolastaDMMod\Logs\DmMod.log
+  Say what you were doing and roughly what time it happened.
+
+
+CHECKING THE FILES ARE GENUINE (OPTIONAL)
+-----------------------------------------
+CHECKSUMS.txt lists a long code (SHA-256) for every file in this
+download. To check one: open PowerShell in the unzipped folder (hold
+Shift, right-click an empty spot -> "Open PowerShell window here"), type
+    Get-FileHash ".\SolastaDMMod\SolastaDMMod.dll"
+and check that the "Hash" is exactly the one CHECKSUMS.txt lists for it.
+The release notes on the DM Mod's Releases page list the zip's own code.
+
+Credits and license: see CREDITS.txt and LICENSE.txt.

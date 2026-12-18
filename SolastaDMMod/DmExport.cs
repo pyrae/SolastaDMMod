@@ -224,7 +224,7 @@ internal static class DmExport
 
     private static string Source(GamingPlatformDefinitions.ContentPack pack, bool campaign) =>
         campaign ? "Your campaign"
-        : pack == UbPack ? "Unfinished Business"
+        : pack == UbPack ? "Finishing Business"
         : pack == GamingPlatformDefinitions.ContentPack.BaseGame ? "Base game"
         : "DLC " + pack;
 

@@ -14,11 +14,17 @@ A mod for *Solasta: Crown of the Magister* that lets one person run a multiplaye
 
 ## Download it
 
-Download the newest release from the [Releases page](https://github.com/pyrae/SolastaDMMod/releases):
-- the **Setup** download (recommended);
-- or the **Manual-Install** download.
+> [!NOTE]
+> **Version 0.30 is ready but not released yet.** It needs a Finishing Business release with a fix we sent them ([pull request 226](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/pull/226)), so that Finishing Business loads with the latest Unity Mod Manager. If they accept it, we'll release 0.30 here.
 
-Everyone in the group needs the same versions of the DM Mod and Unfinished Business, and the same Unfinished Business settings. The downloads include Unity Mod Manager 0.27.10 and Unfinished Business. Solasta's DLCs are recommended: the mod has only been tested with all of them. We think players don't need any DLC, but we haven't been able to test that. If you try it, please tell us how it went.
+You need three things, all free:
+1. **Unity Mod Manager**, the latest version, from [Nexus Mods](https://www.nexusmods.com/site/mods/21).
+2. **Finishing Business**, the latest release, from its [Releases page](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/releases).
+3. **The DM Mod**, the latest release, from its [Releases page](https://github.com/pyrae/SolastaDMMod/releases/latest).
+
+The wiki's getting-started guides explain how to install them.
+
+Everyone in the group needs the same versions of the DM Mod and Finishing Business. Finishing Business gives every player the DM's settings when they join. Solasta's DLCs are recommended: the mod has only been tested with all of them. We think players don't need any DLC, but we haven't been able to test that. If you try it, please tell us how it went.
 
 Has not been tested with other mods. Not compatible with mods that install their own winhttp.dll.
 
@@ -28,11 +34,11 @@ The [wiki](https://github.com/pyrae/SolastaDMMod/wiki) has getting-started guide
 
 ## Credits
 
-The downloads include, unchanged:
-- **Unfinished Business** 1.5.97.127 from [EnderWiggin's GitHub](https://github.com/EnderWiggin/SolastaUnfinishedBusiness) (MIT License), a fork of [jayleew's](https://github.com/jayleew/SolastaUnfinishedBusiness), which is a fork of [VenomousBanshee's original](https://github.com/VenomousBanshee/SolastaUnfinishedBusiness). All credit for Unfinished Business goes to its authors and contributors.
-- **Unity Mod Manager** 0.27.10 by [newman55](https://www.nexusmods.com/site/mods/21) (MIT License).
+The DM Mod runs with, but doesn't include:
+- **Finishing Business** from [its GitHub](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness) (MIT License), which continues Unfinished Business: a fork of [EnderWiggin's](https://github.com/EnderWiggin/SolastaUnfinishedBusiness), a fork of [jayleew's](https://github.com/jayleew/SolastaUnfinishedBusiness), which is a fork of [VenomousBanshee's original](https://github.com/VenomousBanshee/SolastaUnfinishedBusiness). All credit for Finishing Business and Unfinished Business goes to their authors and contributors.
+- **Unity Mod Manager** by [newman55](https://www.nexusmods.com/site/mods/21) (MIT License).
 
-The DM Mod is not affiliated with or endorsed by the authors of Unfinished Business or Unity Mod Manager, or by Tactical Adventures.
+The DM Mod is not affiliated with or endorsed by the authors of Finishing Business, Unfinished Business or Unity Mod Manager, or by Tactical Adventures.
 
 ## License
 

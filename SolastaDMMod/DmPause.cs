@@ -267,6 +267,9 @@ internal static class DmPauseBlockCommandsPatch
             .Select(name => AccessTools.Method(typeof(NetworkingManager), name))
             .Where(method => method != null);
 
+    // v0.30.0: before Finishing Business, which would open its "every player approves" vote for a ritual
+    // or another long cast while the game is paused.
+    [HarmonyPriority(Priority.First)]
     private static bool Prefix(NetworkingManager __instance, MethodBase __originalMethod, object[] __args)
     {
         var args = (object[])__args.Clone();

@@ -103,7 +103,7 @@ internal static class DmTooltip
 
     internal static string Source(GamingPlatformDefinitions.ContentPack pack, bool campaign = false) =>
         campaign ? "Your campaign"
-        : (int)pack == 9999 ? "Unfinished Business (mod)"
+        : (int)pack == 9999 ? "Finishing Business (mod)"
         : pack == GamingPlatformDefinitions.ContentPack.BaseGame ? "Solasta (base game)"
         : "Solasta DLC: " + pack;
 

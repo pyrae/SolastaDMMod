@@ -11,7 +11,14 @@ body:
     attributes:
       label: DM Mod version
       description: Shown in the Unity Mod Manager window in the game (Ctrl+F10).
-      placeholder: "0.26.5"
+      placeholder: "0.30.0"
+    validations:
+      required: true
+  - type: input
+    id: fb-version
+    attributes:
+      label: Finishing Business version
+      description: Also shown in the Unity Mod Manager window (Ctrl+F10).
     validations:
       required: true
   - type: dropdown

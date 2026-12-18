@@ -14,6 +14,20 @@ public static class Main
     {
         ModEntry = modEntry;
 
+        // v0.30.0: Finishing Business missing, not loaded or older than tested, or Unfinished Business: the DM
+        // Mod stays off and says why at the main menu (DmStartupCheck).
+        var problem = DmStartupCheck.Problem();
+
+        if (problem != null)
+        {
+            Log("DM mod v" + modEntry.Info.Version + " NOT started: " + problem);
+            DmStartupCheck.ShowAtMainMenu(problem);
+
+            // false: Unity Mod Manager marks the DM Mod as not loaded (Pyrae's test 12-18: with true, Ctrl+F10
+            // listed it as active although nothing of it ran). The message object above still shows.
+            return false;
+        }
+
         // Install our patches to the game's code (every [HarmonyPatch] class in the mod).
         new Harmony(modEntry.Info.Id).PatchAll(typeof(Main).Assembly);
 
@@ -29,6 +43,9 @@ public static class Main
 
         Log("DM mod loaded (v" + modEntry.Info.Version + ")");
         DmCues.ReportHook();
+        Log(DmRestApprovalPatch.Active
+            ? "Rests: the DM decides; Finishing Business's own rest vote is skipped."
+            : "Rests: the DM decides; no Finishing Business rest vote found.");
         UnityEngine.Application.quitting += DmCombatLog.OnQuit;   // v0.23.4: "Session ended" line
 
         // Returning true tells UMM the mod loaded successfully.

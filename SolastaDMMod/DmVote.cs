@@ -40,6 +40,10 @@ namespace SolastaDMMod;
 // click there is read as a vote instead. NOTE: players could start a rest themselves before (the game
 // only stops them when the host's own heroes are in the party) - with voting only the DM starts it.
 // Votes are sent at once to every PC (not on a game tick - they change nothing in the game).
+//
+// Finishing Business (v0.30.0, Pyrae 12-17): it asks every player to approve a rest, and lets players
+// start rests. With the DM Mod the DM decides rests, so its approval is skipped for rests only
+// (DmRestApprovalPatch). Its approval for learning or scribing spells, rituals and other long actions stays.
 internal static class DmVote
 {
     internal const string Encounter = "enc";
@@ -772,6 +776,13 @@ internal static class DmVote
         DmOverlay.Show("Your vote: long rest (after waiting for a new day). The DM decides.");
     }
 
+    // A rest that Finishing Business would have put to its own vote from a player's PC: his rest vote here.
+    internal static void VoteRest(bool shortRest)
+    {
+        DmNetwork.Send(DmNetwork.DmCommand.Vote, Rest, shortRest ? "Short" : "Long");
+        DmOverlay.Show($"Your vote: {(shortRest ? "short" : "long")} rest. The DM decides.");
+    }
+
     private static string Localized(string key)
     {
         try
@@ -856,7 +867,7 @@ internal static class DmVoteEncounterButtonsPatch
     }
 }
 
-// Players' PCs: the encounter buttons' and rest buttons' own actions don't run - the click is a vote.
+// Players' PCs: the encounter buttons' own actions don't run - the click is a vote.
 [HarmonyPatch]
 internal static class DmVoteBlockPlayerActionsPatch
 {
@@ -871,19 +882,68 @@ internal static class DmVoteBlockPlayerActionsPatch
                 yield return method;
             }
         }
-
-        foreach (var name in new[] { "OnStartShortRestCb", "OnStartLongRestCb" })
-        {
-            var method = AccessTools.Method(typeof(RestModal), name);
-
-            if (method != null)
-            {
-                yield return method;
-            }
-        }
     }
 
     private static bool Prefix() => !DmVote.IsVoter;
+}
+
+// Players' PCs: the rest buttons' own actions don't run either. Runs BEFORE Finishing Business: its own
+// handling of these buttons can start a wait and a rest, or move the party to a campfire, by itself.
+[HarmonyPatch]
+internal static class DmVoteBlockPlayerRestPatch
+{
+    private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+    {
+        yield return AccessTools.Method(typeof(RestModal), nameof(RestModal.OnStartShortRestCb));
+        yield return AccessTools.Method(typeof(RestModal), nameof(RestModal.OnStartLongRestCb));
+    }
+
+    [HarmonyPriority(Priority.First)]
+    private static bool Prefix() => !DmVote.IsVoter;
+}
+
+// Every PC, only when Finishing Business is installed: its "every player approves" vote is skipped for
+// rests (the DM decides them). Any other action goes to its vote as usual.
+[HarmonyPatch]
+internal static class DmRestApprovalPatch
+{
+    private static System.Reflection.MethodBase _method;
+
+    internal static bool Active => _method != null;
+
+    // Without Finishing Business there is nothing to patch, and Harmony skips this class.
+    private static bool Prepare()
+    {
+        var type = AccessTools.TypeByName("SolastaUnfinishedBusiness.Models.MultiplayerApprovalContext");
+        _method ??= type == null ? null : AccessTools.Method(type, "MustWaitForApprovalWithSubjectName");
+        return _method != null;
+    }
+
+    private static System.Reflection.MethodBase TargetMethod() => _method;
+
+    // __0 = its ApprovalAction (an enum of its own, read by name). Result true = "wait, don't start it".
+    private static bool Prefix(object __0, ref bool __result)
+    {
+        var action = __0?.ToString();
+
+        if (!DmNetwork.IsMultiplayer || !IsRest(action))
+        {
+            return true;
+        }
+
+        // The DM's rest starts at once. A player's never starts by itself, whatever way he asked for it.
+        __result = DmVote.IsVoter;
+
+        if (__result)
+        {
+            DmVote.VoteRest(action == "ShortRest");
+        }
+
+        return false;
+    }
+
+    // ShortRest, LongRest, CampfireLongRest, WaitAndLongRest, CampfireWaitAndLongRest
+    internal static bool IsRest(string action) => action != null && action.EndsWith("Rest", StringComparison.Ordinal);
 }
 
 // Every PC: which place the DM selected (the game's synced SelectNode / UnselectNode commands).
@@ -982,6 +1042,8 @@ internal static class DmVoteTravelButtonsPatch
 [HarmonyPatch(typeof(FunctorStartLongRest), "DoWaitLongRest")]
 internal static class DmVoteWaitRestPatch
 {
+    // Before Finishing Business, which would move the party to the campfire from here.
+    [HarmonyPriority(Priority.First)]
     private static bool Prefix()
     {
         if (!DmVote.IsVoter)

@@ -2,6 +2,14 @@
 
 What changed in each version of the Solasta DM Mod, newest first. The same list is on the wiki's [Version history](https://github.com/pyrae/SolastaDMMod/wiki) page.
 
+## 0.30: Finishing Business and the latest Unity Mod Manager
+- The DM Mod now runs with **Finishing Business**, the continued version of Unfinished Business, and the latest Unity Mod Manager. It no longer runs with Unfinished Business.
+- **Rests:** players vote and the DM decides, as before. Finishing Business's own vote, where every player approves a rest, is skipped for rests. Its approval for learning or scribing spells, rituals and other long actions stays.
+- A paused game no longer opens Finishing Business's approval vote (for example for a ritual). This is for now: switching the DM Mod's own votes to Finishing Business's vote window is on our list for later.
+- **Startup check:** if Finishing Business is missing, didn't load or is older than the version the DM Mod was tested with, or Unfinished Business is installed instead, the DM Mod stays off and says why at the main menu.
+- Text typed while a DM menu is open is no longer written to the DM Mod's log.
+- The bug report form asks for the Finishing Business version.
+
 ## 0.26: practice mode
 - **Practice mode:** in single player the DM tools work on your own PC, so a DM can learn them, or get the players' heroes ready, without anyone joining. It turns on by itself in single player; multiplayer works as before.
 - Pause, the auto-pause on DM cues and the party-wipe hold work in multiplayer only. In practice mode, Pause shows a note instead.
