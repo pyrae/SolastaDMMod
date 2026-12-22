@@ -14,9 +14,6 @@ A mod for *Solasta: Crown of the Magister* that lets one person run a multiplaye
 
 ## Download it
 
-> [!NOTE]
-> **Version 0.30 is ready but not released yet.** It needs a Finishing Business release with a fix we sent them ([pull request 226](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/pull/226)), so that Finishing Business loads with the latest Unity Mod Manager. If they accept it, we'll release 0.30 here.
-
 You need three things, all free:
 1. **Unity Mod Manager**, the latest version, from [Nexus Mods](https://www.nexusmods.com/site/mods/21).
 2. **Finishing Business**, the latest release, from its [Releases page](https://github.com/SolastaFinishingBusiness/SolastaFinishingBusiness/releases).
