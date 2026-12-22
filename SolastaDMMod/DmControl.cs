@@ -193,7 +193,8 @@ internal static class DmControl
         foreach (var c in guests)
         {
             GUILayout.BeginHorizontal();
-            var player = ServiceRepository.GetService<IPlayerControllerService>()?.GetPlayerController(c.ControllerId)?.Nickname ?? "?";
+            // DmRolls.PlayerName: "?" while leaving a game, when the players are already gone (the game's own lookup throws)
+            var player = DmRolls.PlayerName(c);
             GUILayout.Label($"{c.Name}  - played by {player}", labelStyle, GUILayout.Width(450));
             ReleaseButton(c, "Remove from party...");
             GUILayout.FlexibleSpace();
