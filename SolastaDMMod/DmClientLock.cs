@@ -62,18 +62,26 @@ internal static class DmClientLockKeysPatch
 {
     private static bool Prefix(Queue<int> commandsQueue)
     {
-        if (!DmClientLock.Active || commandsQueue == null || commandsQueue.Count == 0)
+        try
         {
+            if (!DmClientLock.Active || commandsQueue == null || commandsQueue.Count == 0)
+            {
+                return true;
+            }
+
+            if (DmClientLock.KeyAllowed(commandsQueue.Peek()))
+            {
+                return true;
+            }
+
+            DmClientLock.Notice();
+            return false;
+        }
+        catch (System.Exception ex)
+        {
+            DmErrors.Report("Pause", "locking a player's keys", ex);
             return true;
         }
-
-        if (DmClientLock.KeyAllowed(commandsQueue.Peek()))
-        {
-            return true;
-        }
-
-        DmClientLock.Notice();
-        return false;
     }
 }
 
@@ -87,9 +95,19 @@ internal static class DmClientLockClicksPatch
 {
     private static MethodBase TargetMethod() => AccessTools.Method(AccessTools.TypeByName("InputPointerModule"), "Process");
 
-    private static bool Prefix() =>
-        (!DmClientLock.Active || DmClientLock.ClicksAllowed())
-        && !DmSpawnMenu.IsMouseOverMenu() && !DmToolbar.IsMouseOver() && !DmMonitor.MouseOnMonitor;
+    private static bool Prefix()
+    {
+        try
+        {
+            return (!DmClientLock.Active || DmClientLock.ClicksAllowed())
+                && !DmSpawnMenu.IsMouseOverMenu() && !DmToolbar.IsMouseOver() && !DmMonitor.MouseOnMonitor;
+        }
+        catch (System.Exception ex)
+        {
+            DmErrors.Report("DM menu", "keeping clicks off the game", ex);
+            return true;
+        }
+    }
 }
 
 // Esc menu: everything except Settings, Quit and Resume (closing the menu) does nothing while paused.

@@ -11,8 +11,13 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>SolastaDMMod</AssemblyName>
     <RootNamespace>SolastaDMMod</RootNamespace>
-    <Version>0.30.0</Version>
+    <Version>0.30.1</Version>
     <Nullable>disable</Nullable>
+
+    <!-- Microsoft's code checks, on for every build (v0.30.1). A fixed level, so a newer .NET doesn't add new ones
+         by itself. The ones we don't use are switched off in .editorconfig, with the reason. -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>11.0-recommended</AnalysisLevel>
 
     <!-- Where Solasta is installed. Change this one line if the game moves. -->
     <SolastaInstallDir Condition="'$(SolastaInstallDir)' == ''">C:\Steam\steamapps\common\Slasta_COTM</SolastaInstallDir>

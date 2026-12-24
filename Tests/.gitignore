@@ -1,0 +1,10 @@
+# Built test programs
+bin/
+obj/
+
+# This PC's folders (see run.sh)
+local.sh
+
+# Changed copies of Unity's files must never be in the repository
+stubs/
+*.dll

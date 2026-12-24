@@ -142,7 +142,7 @@ internal static class DmFog
             }
             catch (Exception ex)
             {
-                Main.Log("DM fog: hiding a monster again failed: " + ex.Message);
+                DmErrors.Report("Fog", "hiding a monster again", ex);
             }
         }
 

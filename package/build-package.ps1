@@ -16,7 +16,7 @@ Set-StrictMode -Version 2.0
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$Version = '0.30.0'
+$Version = '0.30.1'
 $TopName = "SolastaDMMod-$Version"
 $Here    = $PSScriptRoot
 

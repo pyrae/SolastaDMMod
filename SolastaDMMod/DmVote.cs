@@ -78,7 +78,7 @@ internal static class DmVote
     private static GameCampaignNode _previewNode; // a player's own look at a trip (his PC only)
     private static bool _previewOpen;
     private static readonly Vector3[] Corners = new Vector3[4];
-    private static string _lastError;
+
 
     // A player PC in a multiplayer game (the DM's PC never votes).
     internal static bool IsVoter => DmNetwork.IsMultiplayer && !DmNetwork.IsHost;
@@ -212,11 +212,7 @@ internal static class DmVote
         }
         catch (Exception ex)
         {
-            if (ex.Message != _lastError)
-            {
-                _lastError = ex.Message;   // once per new error, not every frame
-                Main.Log("Votes: " + ex);
-            }
+            DmErrors.Report("Votes", "what can be voted on", ex);
         }
 
         if (!IsVoter || Targets.Count == 0)
@@ -533,6 +529,7 @@ internal static class DmVote
         }
         catch
         {
+            // Safe to ignore: only a name is missing, and the game's internal name is shown instead.
             return pace.Name;
         }
     }
@@ -791,6 +788,7 @@ internal static class DmVote
         }
         catch
         {
+            // Safe to ignore: only a translation is missing, and the untranslated text is shown instead.
             return key;
         }
     }
@@ -852,17 +850,24 @@ internal static class DmVoteEncounterButtonsPatch
 {
     private static void Postfix(Button ___fightButton, Button ___ambushButton, Button ___avoidButton, Button ___proceedButton)
     {
-        if (!DmVote.IsVoter)
+        try
         {
-            return;
-        }
-
-        foreach (var button in new[] { ___fightButton, ___ambushButton, ___avoidButton, ___proceedButton })
-        {
-            if (button != null)
+            if (!DmVote.IsVoter)
             {
-                button.interactable = true;
+                return;
             }
+
+            foreach (var button in new[] { ___fightButton, ___ambushButton, ___avoidButton, ___proceedButton })
+            {
+                if (button != null)
+                {
+                    button.interactable = true;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            DmErrors.Report("Votes", "encounter buttons", ex);
         }
     }
 }
@@ -873,7 +878,7 @@ internal static class DmVoteBlockPlayerActionsPatch
 {
     private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
     {
-        foreach (var name in new[] { "OnFightCb", "OnAmbushCb", "OnAvoidCb", "OnProceedCb" })
+        foreach (var name in new[] { "OnFightCb", "OnAvoidCb", "OnProceedCb" })
         {
             var method = AccessTools.Method(typeof(EncounterRequestModal), name);
 
@@ -936,7 +941,14 @@ internal static class DmRestApprovalPatch
 
         if (__result)
         {
-            DmVote.VoteRest(action == "ShortRest");
+            try
+            {
+                DmVote.VoteRest(action == "ShortRest");
+            }
+            catch (Exception ex)
+            {
+                DmErrors.Report("Votes", "rest vote", ex);   // still no rest: only the DM starts one
+            }
         }
 
         return false;
@@ -950,13 +962,33 @@ internal static class DmRestApprovalPatch
 [HarmonyPatch(typeof(LocalCommandManager), nameof(LocalCommandManager.SelectNode))]
 internal static class DmVoteHostSelectPatch
 {
-    private static void Postfix(GameCampaignNode node) => DmVote.HostSelected(node, true);
+    private static void Postfix(GameCampaignNode node)
+    {
+        try
+        {
+            DmVote.HostSelected(node, true);
+        }
+        catch (Exception ex)
+        {
+            DmErrors.Report("Votes", "the DM's selected place", ex);
+        }
+    }
 }
 
 [HarmonyPatch(typeof(LocalCommandManager), nameof(LocalCommandManager.UnselectNode))]
 internal static class DmVoteHostUnselectPatch
 {
-    private static void Postfix(GameCampaignNode node) => DmVote.HostSelected(node, false);
+    private static void Postfix(GameCampaignNode node)
+    {
+        try
+        {
+            DmVote.HostSelected(node, false);
+        }
+        catch (Exception ex)
+        {
+            DmErrors.Report("Votes", "the DM's selected place", ex);
+        }
+    }
 }
 
 // Every PC, right before the DM's travel starts: a player's PC travels the DM's route, not the one he
@@ -972,7 +1004,7 @@ internal static class DmVoteBeforeTravelPatch
         }
         catch (Exception ex)
         {
-            Main.Log("Travel: putting back the DM's route failed: " + ex);
+            DmErrors.Report("Votes", "putting back the DM's route", ex);
         }
     }
 }
@@ -1024,7 +1056,7 @@ internal static class DmVoteTravelButtonsPatch
             }
             catch (Exception ex)
             {
-                Main.Log("Travel vote: " + ex.Message);
+                DmErrors.Report("Votes", "travel vote", ex);
             }
         }
         else
@@ -1051,7 +1083,15 @@ internal static class DmVoteWaitRestPatch
             return true;
         }
 
-        DmVote.VoteWaitThenRest();
+        try
+        {
+            DmVote.VoteWaitThenRest();
+        }
+        catch (Exception ex)
+        {
+            DmErrors.Report("Votes", "rest vote", ex);   // still no rest: only the DM starts one
+        }
+
         return false;
     }
 }

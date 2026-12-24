@@ -48,7 +48,7 @@ internal static class DmCamera
         }
         catch (Exception ex)
         {
-            Main.Log("Camera check failed: " + ex.Message);
+            DmErrors.Report("Camera", "follow check", ex);
             _nextCheck = UnityEngine.Time.realtimeSinceStartup + 30f;
         }
     }

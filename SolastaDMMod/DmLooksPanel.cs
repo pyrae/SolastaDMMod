@@ -1157,7 +1157,7 @@ internal static class DmLooksStore
         }
         catch (Exception ex)
         {
-            Main.Log("Looks: couldn't read the saved monsters file: " + ex.Message);
+            DmErrors.Report("Edit Spawn", "reading the saved monsters file", ex);
         }
 
         return list;
@@ -1176,7 +1176,7 @@ internal static class DmLooksStore
         }
         catch (Exception ex)
         {
-            Main.Log("Looks: couldn't write the saved monsters file: " + ex.Message);
+            DmErrors.Report("Edit Spawn", "writing the saved monsters file", ex);
         }
     }
 
@@ -1236,7 +1236,7 @@ internal static class DmLooksInjectPatch
         }
         catch (Exception ex)
         {
-            Main.Log("Looks: putting saved monsters back failed: " + ex.Message);
+            DmErrors.Report("Edit Spawn", "putting saved monsters back", ex);
         }
     }
 }

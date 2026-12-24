@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -94,8 +95,9 @@ internal static class DmTravel
             {
                 return Gui.Game != null && Gui.Game.FiniteStateMachine?.CurrentState is GameState_CampaignMap;
             }
-            catch
+            catch (Exception ex)
             {
+                DmErrors.Report("Travel", "finding the campaign map", ex);
                 return false;
             }
         }
@@ -402,7 +404,7 @@ internal static class DmTravel
         _rollText = $"party {partyRoll}{Signed(partyBest)} = {party}  vs  monsters {monsterRoll}{Signed(monsterBest)} = {foes}";
     }
 
-    private static string Signed(int value) => value >= 0 ? "+" + value : value.ToString();
+    private static string Signed(int value) => value >= 0 ? "+" + value.ToString(CultureInfo.InvariantCulture) : value.ToString(CultureInfo.InvariantCulture);
 
     private static bool CanBeSurprised(RulesetCharacterHero hero)
     {
@@ -685,6 +687,7 @@ internal static class DmTravel
         }
         catch
         {
+            // Safe to ignore: only a name is missing, and the game's internal name is shown instead.
             return fallback;
         }
     }
@@ -952,7 +955,7 @@ internal static class DmTravel
                 CustomChanged();
             }
 
-            GUILayout.Label(line.Count.ToString(), labelStyle, GUILayout.Width(40));
+            GUILayout.Label(line.Count.ToString(CultureInfo.InvariantCulture), labelStyle, GUILayout.Width(40));
 
             if (GUILayout.Button("+", buttonStyle, GUILayout.Width(40), GUILayout.Height(30)))
             {
@@ -1050,7 +1053,7 @@ internal static class DmTravelHoldPatch
         }
         catch (Exception ex)
         {
-            Main.Log("Travel encounter hold failed - the game shows it as usual: " + ex);
+            DmErrors.Report("Travel", "holding an encounter (the game shows it as usual)", ex);
             return true;
         }
     }
@@ -1068,7 +1071,7 @@ internal static class DmTravelRegisterPatch
         }
         catch (Exception ex)
         {
-            Main.Log("Travel: registering the custom encounter failed: " + ex);
+            DmErrors.Report("Travel", "registering the custom encounter", ex);
         }
     }
 }

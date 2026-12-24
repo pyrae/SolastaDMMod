@@ -1226,7 +1226,7 @@ internal static class DmSpellTool
         }
         catch (Exception ex)
         {
-            Main.Log("Spell tool: area outline failed: " + ex.Message);
+            DmErrors.Report("Cast spell", "area outline", ex);
             return false;
         }
     }
@@ -1528,7 +1528,7 @@ internal static class DmSpellTool
         }
         catch (Exception ex)
         {
-            Main.Log("Combat log line failed: " + ex.Message);
+            DmErrors.Report("Combat log", "adding a line", ex);
         }
     }
 
@@ -1567,7 +1567,7 @@ internal static class DmSpellTool
         }
         catch (Exception ex)
         {
-            Main.Log("DM spell area visual failed (effect still applied): " + ex.Message);
+            DmErrors.Report("Cast spell", "area visual (effect still applied)", ex);
         }
     }
 
@@ -1620,7 +1620,7 @@ internal static class DmSpellTool
         }
         catch (Exception ex)
         {
-            Main.Log("DM spell stand-in visual failed (effect still applied): " + ex.Message);
+            DmErrors.Report("Cast spell", "stand-in visual (effect still applied)", ex);
         }
     }
 
@@ -1653,7 +1653,7 @@ internal static class DmSpellTool
         }
         catch (Exception ex)
         {
-            Main.Log("DM spell visuals failed (effect still applied): " + ex.Message);
+            DmErrors.Report("Cast spell", "visuals (effect still applied)", ex);
         }
 
         AccessTools.Method(typeof(GameLocationEnvironmentManager), "TriggerEnvironmentEffect", new[] { typeof(RulesetEffectEnvironment) })
@@ -1670,7 +1670,7 @@ internal static class DmSpellTool
             }
             catch (Exception ex)
             {
-                Main.Log("DM spell lasting area refresh failed: " + ex.Message);
+                DmErrors.Report("Cast spell", "lasting area refresh", ex);
             }
         }
 
@@ -1797,7 +1797,7 @@ internal static class DmSpellEffectsRegisterPatch
         }
         catch (Exception ex)
         {
-            Main.Log("Spell tool: registering effects failed: " + ex);
+            DmErrors.Report("Cast spell", "registering effects", ex);
         }
     }
 }
@@ -1817,22 +1817,29 @@ internal static class DmSpellCasterForFormsPatch
 
     private static void Prefix(EffectForm effectForm, ref RulesetImplementationDefinitions.ApplyFormsParams formsParams)
     {
-        if (formsParams.sourceCharacter != null || effectForm == null
-            || effectForm.FormType == EffectForm.EffectFormType.Damage
-            || !(DmSpellTool.Applying || IsDmSpell(formsParams.activeEffect)))
+        try
         {
-            return;
-        }
+            if (formsParams.sourceCharacter != null || effectForm == null
+                || effectForm.FormType == EffectForm.EffectFormType.Damage
+                || !(DmSpellTool.Applying || IsDmSpell(formsParams.activeEffect)))
+            {
+                return;
+            }
 
-        // Not for cloud objects: with the target as stand-in owner the game made the cloud at the
-        // map's corner (0,0,0), owned by whoever was hit (found 2026-11-09). Left with no caster, the
-        // patch below skips it; such spells are cast "as" a creature instead.
-        if (effectForm.FormType == EffectForm.EffectFormType.Summon && effectForm.SummonForm?.SummonType == SummonForm.Type.EffectProxy)
+            // Not for cloud objects: with the target as stand-in owner the game made the cloud at the
+            // map's corner (0,0,0), owned by whoever was hit (found 2026-11-09). Left with no caster, the
+            // patch below skips it; such spells are cast "as" a creature instead.
+            if (effectForm.FormType == EffectForm.EffectFormType.Summon && effectForm.SummonForm?.SummonType == SummonForm.Type.EffectProxy)
+            {
+                return;
+            }
+
+            formsParams.sourceCharacter = formsParams.targetCharacter as RulesetCharacter;
+        }
+        catch (Exception ex)
         {
-            return;
+            DmErrors.Report("Cast spell", "a spell with no caster", ex);
         }
-
-        formsParams.sourceCharacter = formsParams.targetCharacter as RulesetCharacter;
     }
 }
 

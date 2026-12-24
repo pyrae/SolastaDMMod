@@ -127,8 +127,9 @@ internal static class DmTooltip
             text = text.Replace("\r", string.Empty).Trim();
             return text.Length > max ? text.Substring(0, max).TrimEnd() + "…" : text;
         }
-        catch
+        catch (System.Exception ex)
         {
+            DmErrors.Report("Hover text", "a description", ex);
             return string.Empty;
         }
     }

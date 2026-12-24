@@ -28,8 +28,16 @@ public static class Main
             return false;
         }
 
-        // Install our patches to the game's code (every [HarmonyPatch] class in the mod).
-        new Harmony(modEntry.Info.Id).PatchAll(typeof(Main).Assembly);
+        // Install our patches to the game's code (every [HarmonyPatch] class in the mod). All or nothing: with
+        // only some of them the DM's tools would half work (v0.30.1).
+        if (!InstallHooks(modEntry.Info.Id, AccessTools.GetTypesFromAssembly(typeof(Main).Assembly)))
+        {
+            Log("DM mod v" + modEntry.Info.Version + " NOT started: some of its hooks into the game failed (see above).");
+            DmStartupCheck.ShowAtMainMenu(HooksFailed);
+            return false;
+        }
+
+        DmGuard.ReportMissing();
 
         // Listen for our DM network messages from now on.
         DmNetwork.Register();
@@ -47,9 +55,49 @@ public static class Main
             ? "Rests: the DM decides; Finishing Business's own rest vote is skipped."
             : "Rests: the DM decides; no Finishing Business rest vote found.");
         UnityEngine.Application.quitting += DmCombatLog.OnQuit;   // v0.23.4: "Session ended" line
+        UnityEngine.Application.quitting += DmErrors.WriteRepeats;
 
         // Returning true tells UMM the mod loaded successfully.
         return true;
+    }
+
+    private const string HooksFailed =
+        "Solasta DM Mod is switched off: it doesn't fit this version of Solasta or Finishing Business. "
+        + "Look for a newer DM Mod. Details are in the DM Mod's log.";
+
+    // Every patch class, one by one, so the log names each one that fails. If any fails, all of ours are taken
+    // off again and the game runs as if the DM Mod weren't there.
+    internal static bool InstallHooks(string id, System.Collections.Generic.IEnumerable<System.Type> types)
+    {
+        var harmony = new Harmony(id);
+        var failed = false;
+
+        foreach (var type in types)
+        {
+            if (!type.IsDefined(typeof(HarmonyPatch), false))
+            {
+                continue;
+            }
+
+            try
+            {
+                // Its lookups of the game's private fields: a missing one shows up here, not in the middle of a game.
+                System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(type.TypeHandle);
+                harmony.CreateClassProcessor(type).Patch();
+            }
+            catch (System.Exception ex)
+            {
+                failed = true;
+                Log($"Hook {type.Name} failed: {ex}");
+            }
+        }
+
+        if (failed)
+        {
+            harmony.UnpatchAll(id);
+        }
+
+        return !failed;
     }
 
     // v0.24.10: once, after every mod has loaded - for each game method we patch with a prefix, list the
@@ -107,7 +155,7 @@ public static class Main
         }
         catch (System.Exception ex)
         {
-            Log("Patch order check failed: " + ex.Message);
+            DmErrors.Report("Startup", "patch order check", ex);
         }
     }
 

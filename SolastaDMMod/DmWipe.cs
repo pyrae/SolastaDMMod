@@ -251,7 +251,7 @@ internal static class DmWipeHoldDefeatPatch
         }
         catch (Exception ex)
         {
-            Main.Log("Party wipe hold failed (letting the defeat through): " + ex);
+            DmErrors.Report("Party wipe", "holding the defeat (letting it through)", ex);
             return true;
         }
     }

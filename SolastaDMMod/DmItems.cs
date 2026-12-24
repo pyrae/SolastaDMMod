@@ -689,6 +689,7 @@ internal static class DmItems
         }
         catch
         {
+            // Safe to ignore: only a name is missing, and the game's internal name is shown instead.
             title = null;
         }
 

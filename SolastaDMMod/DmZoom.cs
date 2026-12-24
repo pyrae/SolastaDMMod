@@ -146,13 +146,44 @@ internal static class DmZoom
 [HarmonyPatch(typeof(CameraModeManual), nameof(CameraModeManual.OnPointerScroll))]
 internal static class DmZoomScrollPatch
 {
-    private static bool Prefix(CameraModeManual __instance, float delta) => DmZoom.Scroll(__instance, delta);
+    private static bool Prefix(CameraModeManual __instance, float delta)
+    {
+        try
+        {
+            return DmZoom.Scroll(__instance, delta);
+        }
+        catch (System.Exception ex)
+        {
+            DmErrors.Report("Zoom", "mouse wheel", ex);
+            return true;
+        }
+    }
 }
 
 [HarmonyPatch(typeof(CameraModeManual), "AdjustOrbit")]
 internal static class DmZoomOrbitPatch
 {
-    private static void Prefix(CameraModeManual __instance) => DmZoom.BeforeAdjustOrbit(__instance);
+    private static void Prefix(CameraModeManual __instance)
+    {
+        try
+        {
+            DmZoom.BeforeAdjustOrbit(__instance);
+        }
+        catch (System.Exception ex)
+        {
+            DmErrors.Report("Zoom", "camera", ex);
+        }
+    }
 
-    private static void Postfix(CameraModeManual __instance) => DmZoom.AfterAdjustOrbit(__instance);
+    private static void Postfix(CameraModeManual __instance)
+    {
+        try
+        {
+            DmZoom.AfterAdjustOrbit(__instance);
+        }
+        catch (System.Exception ex)
+        {
+            DmErrors.Report("Zoom", "camera", ex);
+        }
+    }
 }

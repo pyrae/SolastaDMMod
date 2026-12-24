@@ -88,7 +88,7 @@ internal static class DmExitsWidenPatch
         }
         catch (Exception ex)
         {
-            Main.Log("Exit size: " + ex.Message);
+            DmErrors.Report("Exits", "exit size", ex);
         }
     }
 }

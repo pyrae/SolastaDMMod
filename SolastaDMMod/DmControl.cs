@@ -741,7 +741,7 @@ internal static class DmControl
         }
         catch (Exception ex)
         {
-            Main.Log("Control: showing the action bar failed: " + ex);
+            DmErrors.Report("Control", "showing the action bar", ex);
         }
     }
 
@@ -1093,7 +1093,7 @@ internal static class DmControl
         }
         catch (Exception ex)
         {
-            Main.Log("Control: hiding the action bar failed: " + ex.Message);
+            DmErrors.Report("Control", "hiding the action bar", ex);
         }
     }
 
@@ -1310,13 +1310,20 @@ internal static class DmControlWaryPatch
 {
     private static void Postfix(GameLocationCharacter __instance, ref bool __result)
     {
-        if (__result || !DmControl.InWaryList(__instance))
+        try
         {
-            return;
-        }
+            if (__result || !DmControl.InWaryList(__instance))
+            {
+                return;
+            }
 
-        var players = ServiceRepository.GetService<IPlayerControllerService>();
-        __result = players != null && !players.IsHumanControlled(__instance);
+            var players = ServiceRepository.GetService<IPlayerControllerService>();
+            __result = players != null && !players.IsHumanControlled(__instance);
+        }
+        catch (Exception ex)
+        {
+            DmErrors.Report("Control", "attacking a wary monster", ex);
+        }
     }
 }
 
@@ -1333,7 +1340,7 @@ internal static class DmControlWaryAttackedPatch
         }
         catch (Exception ex)
         {
-            Main.Log("Control: wary -> hostile failed: " + ex);
+            DmErrors.Report("Control", "wary to hostile", ex);
         }
     }
 }
@@ -1350,21 +1357,33 @@ internal static class DmControlExplorationAiPatch
 
     private static bool Prefix(AiLocationCharacter __instance)
     {
-        if (!DmControl.IsHeld(__instance.GameLocationCharacter))
+        var held = false;
+
+        try
         {
-            return true;
+            held = DmControl.IsHeld(__instance.GameLocationCharacter);
+
+            if (!held)
+            {
+                return true;
+            }
+
+            var activity = Activity(__instance);
+
+            if (activity != null)
+            {
+                activity.Abort(__instance);
+                Activity(__instance) = null;
+                Routine(__instance)?.Reset();
+            }
+
+            return false;
         }
-
-        var activity = Activity(__instance);
-
-        if (activity != null)
+        catch (Exception ex)
         {
-            activity.Abort(__instance);
-            Activity(__instance) = null;
-            Routine(__instance)?.Reset();
+            DmErrors.Report("Control", "stopping a held monster's walk", ex);
+            return !held;   // a held monster stays put
         }
-
-        return false;
     }
 }
 
@@ -1375,18 +1394,25 @@ internal static class DmControlControlledPatch
 {
     private static void Postfix(PlayerController __instance, List<GameLocationCharacter> ___controlledLocationCharacters)
     {
-        if (!DmNetwork.IsHost || __instance != Gui.ActivePlayerController
-            || ServiceRepository.GetService<IGameLocationBattleService>() is not { IsBattleInProgress: true })
+        try
         {
-            return;
-        }
-
-        foreach (var c in DmControl.HeldCharacters())
-        {
-            if (!___controlledLocationCharacters.Contains(c))
+            if (!DmNetwork.IsHost || __instance != Gui.ActivePlayerController
+                || ServiceRepository.GetService<IGameLocationBattleService>() is not { IsBattleInProgress: true })
             {
-                ___controlledLocationCharacters.Add(c);
+                return;
             }
+
+            foreach (var c in DmControl.HeldCharacters())
+            {
+                if (!___controlledLocationCharacters.Contains(c))
+                {
+                    ___controlledLocationCharacters.Add(c);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            DmErrors.Report("Control", "adding held monsters", ex);
         }
     }
 }
@@ -1398,13 +1424,20 @@ internal static class DmControlTurnStartPatch
 {
     private static void Prefix()
     {
-        if (!DmNetwork.IsHost)
+        try
         {
-            return;
-        }
+            if (!DmNetwork.IsHost)
+            {
+                return;
+            }
 
-        DmControl.DirtyControllers();
-        DmControl.UpdateHostSide();
+            DmControl.DirtyControllers();
+            DmControl.UpdateHostSide();
+        }
+        catch (Exception ex)
+        {
+            DmErrors.Report("Control", "start of a turn", ex);
+        }
     }
 }
 
@@ -1419,54 +1452,70 @@ internal static class DmControlReactionPromptPatch
     private static bool Prefix(ReactionRequest request, out RuleDefinitions.Side? __state)
     {
         __state = null;
-        var c = request?.Character;
 
-        if (!DmControl.IsHeld(c))
+        try
         {
-            // v0.26.0: the DM's own heroes (in practice mode: every hero). During a held monster's
-            // turn the DM's side is the monsters' side, and the game shows a reaction prompt only for
-            // "your side" - so a hero's prompt (e.g. a reaction to a spell the held monster casts)
-            // stayed hidden, the action waiting on it never finished, and the turn couldn't end
-            // (Pyrae's practice-mode test 12-11: Cast as Fireball by a held goblin). Show it under
-            // the hero's own side, the same way as for held monsters below.
-            if (DmNetwork.IsHost && c != null)
+            var c = request?.Character;
+
+            if (!DmControl.IsHeld(c))
             {
-                var mine = Gui.ActivePlayerController;
-                var ownSide = mine != null && mine.ControlledCharacters.Contains(c);
-
-                Main.Log($"Reaction prompt: {c.Name} ({request.GetType().Name}), its side {c.Side}, DM side {(mine == null ? "-" : Side(mine).ToString())}, DM controls it: {ownSide}");
-
-                if (ownSide && Side(mine) != c.Side)
+                // v0.26.0: the DM's own heroes (in practice mode: every hero). During a held monster's
+                // turn the DM's side is the monsters' side, and the game shows a reaction prompt only for
+                // "your side" - so a hero's prompt (e.g. a reaction to a spell the held monster casts)
+                // stayed hidden, the action waiting on it never finished, and the turn couldn't end
+                // (Pyrae's practice-mode test 12-11: Cast as Fireball by a held goblin). Show it under
+                // the hero's own side, the same way as for held monsters below.
+                if (DmNetwork.IsHost && c != null)
                 {
-                    __state = Side(mine);
-                    Side(mine) = c.Side;
+                    var mine = Gui.ActivePlayerController;
+                    var ownSide = mine != null && mine.ControlledCharacters.Contains(c);
+
+                    Main.Log($"Reaction prompt: {c.Name} ({request.GetType().Name}), its side {c.Side}, DM side {(mine == null ? "-" : Side(mine).ToString())}, DM controls it: {ownSide}");
+
+                    if (ownSide && Side(mine) != c.Side)
+                    {
+                        __state = Side(mine);
+                        Side(mine) = c.Side;
+                    }
                 }
+
+                return true;
+            }
+
+            if (DmControl.AiAnswersReactions(c) || !DmNetwork.IsHost)
+            {
+                return false;
+            }
+
+            var controller = Gui.ActivePlayerController;
+
+            if (controller != null && Side(controller) != c.Side)
+            {
+                __state = Side(controller);
+                Side(controller) = c.Side;
             }
 
             return true;
         }
-
-        if (DmControl.AiAnswersReactions(c) || !DmNetwork.IsHost)
+        catch (Exception ex)
         {
-            return false;
+            DmErrors.Report("Control", "a reaction prompt", ex);
+            return true;
         }
-
-        var controller = Gui.ActivePlayerController;
-
-        if (controller != null && Side(controller) != c.Side)
-        {
-            __state = Side(controller);
-            Side(controller) = c.Side;
-        }
-
-        return true;
     }
 
     private static void Postfix(RuleDefinitions.Side? __state)
     {
-        if (__state.HasValue && Gui.ActivePlayerController != null)
+        try
         {
-            Side(Gui.ActivePlayerController) = __state.Value;
+            if (__state.HasValue && Gui.ActivePlayerController != null)
+            {
+                Side(Gui.ActivePlayerController) = __state.Value;
+            }
+        }
+        catch (Exception ex)
+        {
+            DmErrors.Report("Control", "after a reaction prompt", ex);
         }
     }
 }
@@ -1484,18 +1533,25 @@ internal static class DmControlAiReactionPatch
 
     private static void Postfix(AiLocationManager __instance, ReactionRequest reactionRequest)
     {
-        var c = reactionRequest?.Character;
-
-        if (!DmControl.IsHeld(c) || !DmControl.AiAnswersReactions(c))
+        try
         {
-            return;
+            var c = reactionRequest?.Character;
+
+            if (!DmControl.IsHeld(c) || !DmControl.AiAnswersReactions(c))
+            {
+                return;
+            }
+
+            var map = Map(__instance);
+
+            if (map != null && map.TryGetValue(c, out var ai))
+            {
+                Reactions(__instance)?.Add(Answer(reactionRequest, ai));
+            }
         }
-
-        var map = Map(__instance);
-
-        if (map != null && map.TryGetValue(c, out var ai))
+        catch (Exception ex)
         {
-            Reactions(__instance)?.Add(Answer(reactionRequest, ai));
+            DmErrors.Report("Control", "a reaction by the AI", ex);
         }
     }
 

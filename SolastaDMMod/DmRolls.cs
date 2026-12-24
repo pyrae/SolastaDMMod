@@ -159,8 +159,9 @@ internal static class DmRolls
         {
             return c != null && (ServiceRepository.GetService<IPlayerControllerService>()?.ActivePlayerController?.IsCharacterControlled(c) ?? false);
         }
-        catch
+        catch (Exception ex)
         {
+            DmErrors.Report("Rolls", "finding who controls a hero", ex);
             return false;
         }
     }
@@ -177,8 +178,9 @@ internal static class DmRolls
         {
             return ServiceRepository.GetService<IPlayerControllerService>()?.GetPlayerController(c.ControllerId)?.Nickname ?? "?";
         }
-        catch
+        catch (Exception ex)
         {
+            DmErrors.Report("Rolls", "a player's name", ex);
             return "?";
         }
     }
@@ -205,6 +207,7 @@ internal static class DmRolls
         }
         catch
         {
+            // Safe to ignore: only a name is missing, and the game's internal name is shown instead.
             return name;
         }
     }
@@ -642,7 +645,7 @@ internal static class DmRolls
         }
         catch (Exception ex)
         {
-            Main.Log("Combat log line failed: " + ex.Message);
+            DmErrors.Report("Combat log", "adding a line", ex);
         }
     }
 
@@ -682,8 +685,9 @@ internal static class DmRolls
                 ? v.StringValue ?? string.Empty
                 : string.Empty;
         }
-        catch
+        catch (Exception ex)
         {
+            DmErrors.Report("Rolls", "reading the \"never rolls\" list", ex);
             raw = string.Empty;
         }
 
@@ -799,8 +803,9 @@ internal static class DmRolls
         {
             raw = FavoritesVariable(false)?.StringValue ?? string.Empty;
         }
-        catch
+        catch (Exception ex)
         {
+            DmErrors.Report("Rolls", "reading favorites", ex);
             raw = string.Empty;
         }
 
@@ -834,9 +839,9 @@ internal static class DmRolls
                     Heroes = f[10].Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries).ToList()
                 });
             }
-            catch
+            catch (Exception ex)
             {
-                // a damaged line is skipped
+                DmErrors.Report("Rolls", "a damaged favorite was skipped", ex);
             }
         }
 
@@ -929,7 +934,7 @@ internal static class DmRolls
         }
         catch (Exception ex)
         {
-            Main.Log("Rolls: skill / tool list failed: " + ex.Message);
+            DmErrors.Report("Rolls", "skill and tool list", ex);
         }
 
         return _profs;
@@ -1559,33 +1564,41 @@ internal static class DmRollsSaveFeaturePatch
 {
     private static bool Prefix(FeatureDefinitionSavingThrowAffinity __instance, string abilityType, ref string schoolOfMagic)
     {
-        var spec = DmRolls.SaveSpec;
-
-        if (!DmRolls.SaveActive || spec == null)
+        try
         {
-            return true;
-        }
+            var spec = DmRolls.SaveSpec;
 
-        switch (__instance.Name)
-        {
-            case "SavingThrowAffinityGnomeCunning" when !spec.Magic:
-                return false;
-            case "SavingThrowAffinityAntitoxin" when spec.Damage != "DamagePoison" && spec.Condition != "ConditionPoisoned":
-                return false;
-        }
-
-        if (spec.Magic && string.IsNullOrEmpty(spec.School))
-        {
-            foreach (var group in __instance.AffinityGroups)
+            if (!DmRolls.SaveActive || spec == null)
             {
-                if (group.abilityScoreName == abilityType && group.restrictedSchools is { Count: >= 8 })
+                return true;
+            }
+
+            switch (__instance.Name)
+            {
+                case "SavingThrowAffinityGnomeCunning" when !spec.Magic:
+                    return false;
+                case "SavingThrowAffinityAntitoxin" when spec.Damage != "DamagePoison" && spec.Condition != "ConditionPoisoned":
+                    return false;
+            }
+
+            if (spec.Magic && string.IsNullOrEmpty(spec.School))
+            {
+                foreach (var group in __instance.AffinityGroups)
                 {
-                    schoolOfMagic = group.restrictedSchools[0];
-                    break;
+                    if (group.abilityScoreName == abilityType && group.restrictedSchools is { Count: >= 8 })
+                    {
+                        schoolOfMagic = group.restrictedSchools[0];
+                        break;
+                    }
                 }
             }
-        }
 
-        return true;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DmErrors.Report("Rolls", "save against something", ex);
+            return true;
+        }
     }
 }

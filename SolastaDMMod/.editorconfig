@@ -1,0 +1,15 @@
+# Microsoft's code checks (see SolastaDMMod.csproj). Everything "recommended" is on, except these.
+[*.cs]
+
+# Only about speed or style, and our code gains nothing from them.
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1827.severity = none
+
+# Lists shown to the DM are sorted the way the PC's language sorts them. That is what we want.
+dotnet_diagnostic.CA1309.severity = none
+
+# MD5 only makes stable IDs from names, nothing secret. Changing it would change the IDs.
+dotnet_diagnostic.CA5351.severity = none

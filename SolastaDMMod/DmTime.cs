@@ -64,7 +64,7 @@ internal static class DmTime
         }
         catch (Exception ex)
         {
-            Main.Log("Time: reading the game's night hour failed: " + ex.Message);
+            DmErrors.Report("Time", "reading the game's night hour", ex);
         }
 
         return 20;
@@ -329,7 +329,7 @@ internal static class DmCues
         }
         catch (Exception ex)
         {
-            Main.Log("DM cue watch check failed: " + ex.Message);
+            DmErrors.Report("DM cues", "startup check", ex);
         }
     }
 
@@ -389,7 +389,7 @@ internal static class DmCuesLorePatch
         }
         catch (Exception ex)
         {
-            Main.Log("DM cue check failed: " + ex.Message);
+            DmErrors.Report("DM cues", "lore step", ex);
         }
     }
 }

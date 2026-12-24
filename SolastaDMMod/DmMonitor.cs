@@ -363,8 +363,9 @@ internal static class DmMonitor
                 _hiddenLog = null;
             }
         }
-        catch
+        catch (Exception ex)
         {
+            DmErrors.Report("Second monitor", "hiding the game's log", ex);
             _hiddenLog = null;
         }
     }
@@ -412,21 +413,25 @@ internal static class DmMonitor
                         GUIUtility.keyboardControl = 0;
                     }
 
-                    var clips = ClipCount();
+                    var clips = DmGuard.CountOpenGroups();
 
                     try
                     {
                         Event.current = replay;
                         draw();
                     }
+                    catch (Exception ex) when (DmGuard.IsExitGui(ex))
+                    {
+                        // Not an error: Unity's own "stop drawing now". What it left open is closed below.
+                    }
                     catch (Exception ex)
                     {
-                        Main.Log("Second monitor event failed: " + ex.Message);
+                        DmErrors.Report("Second monitor", "a click or scroll", ex);
                     }
                     finally
                     {
                         Event.current = real;
-                        CloseLeftOpenClips(clips);
+                        DmGuard.CloseGroups(clips);
                     }
 
                     return;
@@ -460,45 +465,7 @@ internal static class DmMonitor
     // whole OnGUI event is then "used" and Unity doesn't check the balance; a replayed click runs
     // inside the frame's Repaint, which isn't used, so Unity complained. After a replayed event we
     // close whatever it left open, back to where it started.
-    private static MethodInfo _clipCount;
-    private static bool _clipCountLooked;
-
-    private static int ClipCount()
-    {
-        if (!_clipCountLooked)
-        {
-            _clipCountLooked = true;
-            _clipCount = typeof(GUI).Assembly.GetType("UnityEngine.GUIClip")
-                ?.GetMethod("Internal_GetCount", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
-
-            if (_clipCount == null)
-            {
-                Main.Log("Second monitor: Unity's GUIClip count not found - clicks there may log GUIClip errors");
-            }
-        }
-
-        try
-        {
-            return _clipCount == null ? -1 : (int)_clipCount.Invoke(null, null);
-        }
-        catch
-        {
-            return -1;
-        }
-    }
-
-    private static void CloseLeftOpenClips(int before)
-    {
-        if (before < 0)
-        {
-            return;
-        }
-
-        for (var left = ClipCount() - before; left > 0; left--)
-        {
-            GUI.EndGroup();
-        }
-    }
+    // (DmGuard.CountOpenGroups and CloseGroups; after an error in one tool, DmGuard.Draw does the same.)
 
     // True while the DM UI is being drawn into the second monitor's picture.
     internal static bool Rendering;
@@ -511,6 +478,7 @@ internal static class DmMonitor
     {
         var previous = RenderTexture.active;
         var saved = real.mousePosition;
+        var clips = DmGuard.CountOpenGroups();
 
         try
         {
@@ -529,12 +497,17 @@ internal static class DmMonitor
             Rendering = true;
             draw();
         }
+        catch (Exception ex) when (DmGuard.IsExitGui(ex))
+        {
+            // Not an error: Unity's own "stop drawing now". What it left open is closed below.
+        }
         catch (Exception ex)
         {
-            Main.Log("Second monitor drawing failed: " + ex.Message);
+            DmErrors.Report("Second monitor", "drawing", ex);
         }
         finally
         {
+            DmGuard.CloseGroups(clips);
             Rendering = false;
             Event.current = real;
             real.mousePosition = saved;
@@ -583,8 +556,9 @@ internal static class DmMonitorHoverOffPatch
             _drawWithHover(__instance, position, content, false, isActive, on, hasKeyboardFocus);
             return false;
         }
-        catch
+        catch (Exception ex)
         {
+            DmErrors.Report("Second monitor", "drawing without hover", ex);
             return true;
         }
     }

@@ -88,8 +88,9 @@ internal sealed class DmStartupCheck : MonoBehaviour
             var instance = ui?.GetProperty("Instance")?.GetValue(null, null);
             return instance != null && ui.GetProperty("Opened")?.GetValue(instance, null) is true;
         }
-        catch
+        catch (Exception ex)
         {
+            DmErrors.Report("Startup message", "finding the mod manager's window", ex);
             return false;
         }
     }
@@ -133,7 +134,7 @@ internal sealed class DmStartupCheck : MonoBehaviour
         }
         catch (Exception ex)
         {
-            Main.Log("Startup message could not be shown: " + ex.Message);
+            DmErrors.Report("Startup message", null, ex);
         }
 
         enabled = false;   // once

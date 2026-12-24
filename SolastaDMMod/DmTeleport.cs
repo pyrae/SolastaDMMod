@@ -532,7 +532,7 @@ internal static class DmTeleport
         }
         catch (Exception ex)
         {
-            Main.Log("Teleport visual failed (move still done): " + ex.Message);
+            DmErrors.Report("Teleport", "visual (move still done)", ex);
         }
     }
 }

@@ -326,7 +326,7 @@ internal static class DmLooks
                     {
                         parsed = named;
                     }
-                    else if (ColorUtility.TryParseHtmlString(colorText.StartsWith("#") ? colorText : "#" + colorText, out var hex))
+                    else if (ColorUtility.TryParseHtmlString(colorText.StartsWith("#", StringComparison.Ordinal) ? colorText : "#" + colorText, out var hex))
                     {
                         parsed = hex;
                     }
@@ -507,7 +507,7 @@ internal static class DmLooksCreatePatch
         }
         catch (Exception ex)
         {
-            Main.Log("Looks: error applying a look tag: " + ex);
+            DmErrors.Report("Edit Spawn", "applying a look tag", ex);
         }
     }
 }
@@ -522,9 +522,9 @@ internal static class DmLooksScalePatch
         {
             __result *= DmLooks.EffectiveLook(__instance)?.Scale ?? 1f;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // never break the model
+            DmErrors.Report("Edit Spawn", "model size", ex);
         }
     }
 }
@@ -542,9 +542,9 @@ internal static class DmLooksLoadUserMonsterPatch
         {
             __state = DatabaseRepository.GetDatabase<MonsterDefinition>().HasElement(userMonster.InternalName);
         }
-        catch
+        catch (Exception ex)
         {
-            // diagnostics only
+            DmErrors.Report("Edit Spawn", "load check", ex);
         }
     }
 
@@ -571,7 +571,7 @@ internal static class DmLooksLoadUserMonsterPatch
         }
         catch (Exception ex)
         {
-            Main.Log("Looks: load diagnostic failed: " + ex.Message);
+            DmErrors.Report("Edit Spawn", "load check", ex);
         }
     }
 }
@@ -649,7 +649,7 @@ internal static class DmTint
         }
         catch (Exception ex)
         {
-            Main.Log($"Looks: shader '{shader.name}': couldn't list its settings ({ex.Message}).");
+            DmErrors.Report("Edit Spawn", "listing a shader's settings", ex);
         }
     }
 
@@ -868,8 +868,9 @@ internal static class DmLooksLive
             {
                 raw = Variable(false)?.StringValue ?? string.Empty;
             }
-            catch
+            catch (Exception ex)
             {
+                DmErrors.Report("Edit Spawn", "reading live looks", ex);
                 raw = string.Empty;
             }
 
@@ -899,8 +900,9 @@ internal static class DmLooksLive
         {
             return id != 0 && All.TryGetValue(id, out var look) ? look : null;
         }
-        catch
+        catch (Exception ex)
         {
+            DmErrors.Report("Edit Spawn", "reading a live look", ex);
             return null;
         }
     }
@@ -1005,7 +1007,7 @@ internal static class DmLooksMaterialsPatch
         }
         catch (Exception ex)
         {
-            Main.Log("Looks: tint failed: " + ex.Message);
+            DmErrors.Report("Edit Spawn", "tint", ex);
         }
     }
 }
@@ -1030,9 +1032,9 @@ internal static class DmLooksHighlightPatch
                 DmTint.Apply(graphics, look);
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // never break the highlight
+            DmErrors.Report("Edit Spawn", "tint after a highlight", ex);
         }
     }
 }
@@ -1075,7 +1077,7 @@ internal static class DmLooksSetupPatch
         }
         catch (Exception ex)
         {
-            Main.Log("Looks: on-screen step failed: " + ex.Message);
+            DmErrors.Report("Edit Spawn", "showing a look", ex);
         }
     }
 }

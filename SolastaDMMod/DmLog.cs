@@ -254,6 +254,7 @@ internal static class DmLog
             }
             catch
             {
+                // Safe to ignore: only a translation is missing, and the untranslated text is shown instead.
                 text = BaseLine(entry) ?? string.Empty;
             }
 
@@ -370,6 +371,7 @@ internal static class DmLog
         }
         catch
         {
+            // Safe to ignore: only a translation is missing, and the untranslated text is shown instead.
             text = BaseLine(entry) ?? string.Empty;
         }
 
@@ -422,6 +424,7 @@ internal static class DmLog
         }
         catch
         {
+            // Safe to ignore: only a translation is missing, and the untranslated text is shown instead.
             return value;
         }
     }
@@ -484,7 +487,7 @@ internal static class DmLog
         }
         catch (Exception ex)
         {
-            Main.Log("Combat log copy: coin symbols failed: " + ex.Message);
+            DmErrors.Report("Combat log", "coin symbols", ex);
         }
 
         return _coins;
@@ -525,8 +528,9 @@ internal static class DmLog
             var text = Clean(Localize(content)).Trim();
             return string.IsNullOrEmpty(text) ? null : text;
         }
-        catch
+        catch (Exception ex)
         {
+            DmErrors.Report("Combat log", "hover text", ex);
             return null;
         }
     }

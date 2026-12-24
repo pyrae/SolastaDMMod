@@ -191,8 +191,9 @@ internal static class DmExport
             {
                 cost = DmItems.PlainCost(i.Costs);
             }
-            catch
+            catch (Exception ex)
             {
+                DmErrors.Report("Export", "an item's price", ex);
                 cost = string.Empty;
             }
 
@@ -253,6 +254,7 @@ internal static class DmExport
         }
         catch
         {
+            // Safe to ignore: only a name is missing, and the game's internal name is shown instead.
             title = null;
         }
 
@@ -271,8 +273,9 @@ internal static class DmExport
             var text = Gui.Localize(gui.Description);
             return text.Contains("/&") ? string.Empty : text.Replace("\r", " ").Replace("\n", " ").Trim();
         }
-        catch
+        catch (Exception ex)
         {
+            DmErrors.Report("Export", "a description", ex);
             return string.Empty;
         }
     }

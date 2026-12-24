@@ -391,7 +391,7 @@ internal static class DmSidelineOnMapReadyPatch
         }
         catch (System.Exception ex)
         {
-            Main.Log("Re-applying sideline after map load failed: " + ex);
+            DmErrors.Report("Party", "sideline after a map load", ex);
         }
     }
 }

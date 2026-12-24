@@ -217,7 +217,7 @@ internal static class DmSurprise
             }
             catch (Exception ex)
             {
-                Main.Log($"Surprise: could not stop {monster.Name}: {ex.Message}");
+                DmErrors.Report("Surprise", "stopping a monster", ex);
             }
         }
     }
@@ -329,7 +329,7 @@ internal static class DmSurprise
                 }
                 catch (Exception ex)
                 {
-                    Main.Log($"Surprise: could not stop {spotter.Name}: {ex.Message}");
+                    DmErrors.Report("Surprise", "stopping a monster", ex);
                 }
 
                 DmControl.MakeWary(sender, _monsterId);
@@ -478,7 +478,7 @@ internal static class DmSurpriseHoldFightStartPatch
         }
         catch (Exception ex)
         {
-            Main.Log("Surprise hold failed (letting the fight start): " + ex);
+            DmErrors.Report("Surprise", "holding a fight (letting it start)", ex);
             return true;
         }
     }
@@ -554,7 +554,7 @@ internal static class DmNoFightAttackGuardPatch
         }
         catch (Exception ex)
         {
-            Main.Log("No fight guard failed (attack allowed): " + ex.Message);
+            DmErrors.Report("No fight guard", "attack allowed", ex);
             return true;
         }
     }

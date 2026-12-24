@@ -222,7 +222,7 @@ internal static class DmCastAsCantripLevelPatch
         }
         catch (Exception ex)
         {
-            Main.Log("Cast as: cantrip level failed: " + ex.Message);
+            DmErrors.Report("Cast spell", "cast as: cantrip level", ex);
         }
     }
 }

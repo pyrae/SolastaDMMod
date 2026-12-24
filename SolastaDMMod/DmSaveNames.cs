@@ -58,7 +58,7 @@ internal static class DmSaveNames
             }
             catch (Exception ex)
             {
-                Main.Log("Save names: reading the list failed: " + ex.Message);
+                DmErrors.Report("Save names", "reading the list", ex);
             }
 
             return _names;
@@ -92,7 +92,7 @@ internal static class DmSaveNames
         }
         catch (Exception ex)
         {
-            Main.Log("Save names: writing the list failed: " + ex.Message);
+            DmErrors.Report("Save names", "writing the list", ex);
         }
     }
 
@@ -136,7 +136,7 @@ internal static class DmSaveNames
         }
         catch (Exception ex)
         {
-            Main.Log("Save names: fill failed: " + ex.Message);
+            DmErrors.Report("Save names", "filling in a name", ex);
 
             return false;
         }
@@ -171,7 +171,7 @@ internal static class DmSaveNamesReadPatch
         }
         catch (Exception ex)
         {
-            Main.Log("Save names: header read failed: " + ex.Message);
+            DmErrors.Report("Save names", "reading a save's header", ex);
         }
     }
 }
@@ -191,7 +191,7 @@ internal static class DmSaveNamesSavePatch
         }
         catch (Exception ex)
         {
-            Main.Log("Save names: save record failed: " + ex.Message);
+            DmErrors.Report("Save names", "recording a save", ex);
         }
     }
 }
@@ -214,6 +214,10 @@ internal static class DmSaveNamesListPatch
         {
             _again = true;
             __result = __instance.CanBeUsedInMultiplayer(allowEmptyGuidForBuiltInCampaign);
+        }
+        catch (Exception ex)
+        {
+            DmErrors.Report("Save names", "checking a save again", ex);
         }
         finally
         {

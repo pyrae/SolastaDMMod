@@ -180,6 +180,7 @@ internal static class DmTraps
         }
         catch
         {
+            // Safe to ignore: only a name is missing, and the game's internal name is shown instead.
             return fallback;
         }
     }
@@ -327,7 +328,7 @@ internal static class DmTraps
         }
         catch (Exception ex)
         {
-            Main.Log("DM trap animation failed (effect still applied): " + ex.Message);
+            DmErrors.Report("Traps", "animation (effect still applied)", ex);
         }
     }
 }

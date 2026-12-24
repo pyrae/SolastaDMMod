@@ -73,7 +73,7 @@ internal static class DmStuckKeys
         catch (Exception ex)
         {
             _off = true;   // not Windows, or the call is blocked
-            Main.Log("Stuck keys: check switched off: " + ex.Message);
+            DmErrors.Report("Stuck keys", "check (switched off)", ex);
         }
     }
 

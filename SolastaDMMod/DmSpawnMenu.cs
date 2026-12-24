@@ -321,7 +321,7 @@ internal static class DmSpawnMenu
         }
         catch (Exception ex)
         {
-            Main.Log("Could not switch off game keys: " + ex.Message);
+            DmErrors.Report("DM menu", "switching off game keys", ex);
         }
     }
 
@@ -338,7 +338,7 @@ internal static class DmSpawnMenu
         }
         catch (Exception ex)
         {
-            Main.Log("Could not switch game keys back on: " + ex.Message);
+            DmErrors.Report("DM menu", "switching game keys back on", ex);
         }
 
         _disabledMap = null;
@@ -474,7 +474,7 @@ internal static class DmSpawnMenu
         }
         catch (Exception ex)
         {
-            Main.Log("Standing check failed, using simple floor check: " + ex.Message);
+            DmErrors.Report("Spawn mobs", "standing check (using the simple floor check)", ex);
         }
 
         return positioning.CanStayAtPosition_Floor(cell);
@@ -541,7 +541,7 @@ internal static class DmSpawnMenu
         }
         catch (Exception ex)
         {
-            Main.Log("Spawn list diagnostic failed: " + ex.Message);
+            DmErrors.Report("Spawn mobs", "list check", ex);
         }
     }
 
@@ -578,8 +578,9 @@ internal static class DmSpawnMenu
             {
                 signature = CurrentSignature();
             }
-            catch
+            catch (Exception ex)
             {
+                DmErrors.Report("Spawn mobs", "checking for changed monsters", ex);
                 return;
             }
 
@@ -596,8 +597,9 @@ internal static class DmSpawnMenu
         {
             _builtSignature = CurrentSignature();
         }
-        catch
+        catch (Exception ex)
         {
+            DmErrors.Report("Spawn mobs", "checking for changed monsters", ex);
             _builtSignature = null;
         }
 
@@ -632,6 +634,7 @@ internal static class DmSpawnMenu
             }
             catch
             {
+                // Safe to ignore: only a name is missing, and the game's internal name is shown instead.
                 title = null;
             }
 
@@ -907,7 +910,7 @@ internal static class DmSpawnMenu
         }
 
         EnsureStyles();
-        ApplyFiltersIfNeeded();
+        DmGuard.Run("Spawn mobs", ApplyFiltersIfNeeded);
 
         LoadLayout();
 
@@ -977,20 +980,20 @@ internal static class DmSpawnMenu
         // Party wipe: Continue / Game over, on every tab while a wipe is pending.
         if (DmWipe.Pending)
         {
-            DmWipe.DrawPanel(_labelStyle, _bigButtonStyle);
+            DmGuard.Draw("Party wipe", "tab", () => DmWipe.DrawPanel(_labelStyle, _bigButtonStyle));
             GUILayout.Space(8);
         }
 
         // Surprise choice: on every tab while it is pending.
         if (DmSurprise.Pending)
         {
-            DmSurprise.DrawPanel(_labelStyle, _bigButtonStyle);
+            DmGuard.Draw("Surprise", "tab", () => DmSurprise.DrawPanel(_labelStyle, _bigButtonStyle));
             GUILayout.Space(8);
         }
 
         if (_tab == TravelTab)
         {
-            DmTravel.DrawPanel(_labelStyle, _bigButtonStyle);
+            DmGuard.Draw("Travel", "tab", () => DmTravel.DrawPanel(_labelStyle, _bigButtonStyle));
 
             GUILayout.BeginHorizontal();
             GUILayout.FlexibleSpace();
@@ -1007,7 +1010,7 @@ internal static class DmSpawnMenu
 
             if (DmTravel.PickerShown)
             {
-                DrawDropdown();
+                DmGuard.Draw("Travel", "filter list", DrawDropdown);
             }
             else
             {
@@ -1023,31 +1026,31 @@ internal static class DmSpawnMenu
 
             if (_tab == TeleportTab)
             {
-                DmTeleport.DrawPanel(_labelStyle, _bigButtonStyle);
+                DmGuard.Draw("Teleport", "tab", () => DmTeleport.DrawPanel(_labelStyle, _bigButtonStyle));
             }
             else if (_tab == ControlTab)
             {
-                DmControl.DrawPanel(_labelStyle, _bigButtonStyle);
+                DmGuard.Draw("Control", "tab", () => DmControl.DrawPanel(_labelStyle, _bigButtonStyle));
             }
             else if (_tab == RollsTab)
             {
-                DmRolls.DrawPanel(_labelStyle, _bigButtonStyle);
+                DmGuard.Draw("Rolls", "tab", () => DmRolls.DrawPanel(_labelStyle, _bigButtonStyle));
             }
             else if (_tab == TimeTab)
             {
-                DmTime.DrawPanel(_labelStyle, _bigButtonStyle);
+                DmGuard.Draw("Time", "tab", () => DmTime.DrawPanel(_labelStyle, _bigButtonStyle));
             }
             else if (_tab == NotesTab)
             {
-                DmNotes.DrawPanel(_labelStyle, _bigButtonStyle);
+                DmGuard.Draw("Notes", "tab", () => DmNotes.DrawPanel(_labelStyle, _bigButtonStyle));
             }
             else if (_tab == LooksTab)
             {
-                DmLooksPanel.DrawPanel(_labelStyle, _bigButtonStyle);
+                DmGuard.Draw("Edit Spawn", "tab", () => DmLooksPanel.DrawPanel(_labelStyle, _bigButtonStyle));
             }
             else
             {
-                DmSettings.DrawPanel(_labelStyle, _bigButtonStyle);
+                DmGuard.Draw("Settings", "tab", () => DmSettings.DrawPanel(_labelStyle, _bigButtonStyle));
             }
 
             GUILayout.FlexibleSpace();
@@ -1072,15 +1075,15 @@ internal static class DmSpawnMenu
 
             if (_tab == CastTab)
             {
-                DmSpellTool.DrawPanel(_labelStyle, _bigButtonStyle);
+                DmGuard.Draw("Cast spell", "tab", () => DmSpellTool.DrawPanel(_labelStyle, _bigButtonStyle));
             }
             else if (_tab == TrapsTab)
             {
-                DmTraps.DrawPanel(_labelStyle, _bigButtonStyle);
+                DmGuard.Draw("Traps", "tab", () => DmTraps.DrawPanel(_labelStyle, _bigButtonStyle));
             }
             else
             {
-                DmItems.DrawPanel(_labelStyle, _bigButtonStyle);
+                DmGuard.Draw("Items", "tab", () => DmItems.DrawPanel(_labelStyle, _bigButtonStyle));
             }
 
             GUILayout.BeginHorizontal();
@@ -1101,7 +1104,7 @@ internal static class DmSpawnMenu
         if (_tab == 1)
         {
             _openDropdown = 0;
-            DmSideline.DrawPanel(_labelStyle, _bigButtonStyle);
+            DmGuard.Draw("Party", "tab", () => DmSideline.DrawPanel(_labelStyle, _bigButtonStyle));
 
             GUILayout.BeginHorizontal();
             GUILayout.FlexibleSpace();
@@ -1118,8 +1121,30 @@ internal static class DmSpawnMenu
             return;
         }
 
+        DmGuard.Draw("Spawn mobs", "tab", DrawSpawnTab);
+
+        // The last row, with Close at its end.
+        GUILayout.BeginHorizontal();
+        DmGuard.Draw("Spawn mobs", "tab buttons", DrawSpawnButtons);
+
+        if (!DmMonitor.UiOnMonitor && GUILayout.Button("Close", _bigButtonStyle, GUILayout.Width(110), GUILayout.Height(34)))
+        {
+            Close();
+        }
+
+        GUILayout.Space(DmGrip.Size + 4); // keep clear of the resize grip
+        GUILayout.EndHorizontal();
+        GUILayout.EndArea();
+
+        DrawResizeGrip(e);
+        DmGuard.Draw("Spawn mobs", "filter list", DrawDropdown);
+    }
+
+    // Spawn mobs: the list, and row 1 under it.
+    private static void DrawSpawnTab()
+    {
         // --- Search, filters and the list (shared with the Travel tab's custom monsters, v0.21.1)
-        DrawMonsterList(e, entry => entry == _selected, (entry, clickCount) =>
+        DrawMonsterList(Event.current, entry => entry == _selected, (entry, clickCount) =>
         {
             _selected = entry;
 
@@ -1151,7 +1176,11 @@ internal static class DmSpawnMenu
         GUILayout.EndHorizontal();
 
         GUILayout.Space(6);
-        GUILayout.BeginHorizontal();
+    }
+
+    // Spawn mobs: row 2, without Close.
+    private static void DrawSpawnButtons()
+    {
         GUILayout.Label("If outside combat:", _labelStyle, GUILayout.Width(170), GUILayout.Height(34));
         var mode = (int)DmSpawn.CurrentMode;
         // Equal-width buttons, just wide enough for the longest label (Pyrae: less empty space).
@@ -1184,18 +1213,6 @@ internal static class DmSpawnMenu
         }
 
         GUI.enabled = true;
-
-        if (!DmMonitor.UiOnMonitor && GUILayout.Button("Close", _bigButtonStyle, GUILayout.Width(110), GUILayout.Height(34)))
-        {
-            Close();
-        }
-
-        GUILayout.Space(DmGrip.Size + 4); // keep clear of the resize grip
-        GUILayout.EndHorizontal();
-        GUILayout.EndArea();
-
-        DrawResizeGrip(e);
-        DrawDropdown();
     }
 
     // Search box, the four filters and the monster list - the Spawn monsters tab and the Travel tab's

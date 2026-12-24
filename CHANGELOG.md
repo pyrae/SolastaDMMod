@@ -9,6 +9,10 @@ What changed in each version of the Solasta DM Mod, newest first. The same list 
 - **Startup check:** if Finishing Business is missing, didn't load or is older than the version the DM Mod was tested with, or Unfinished Business is installed instead, the DM Mod stays off and says why at the main menu.
 - Text typed while a DM menu is open is no longer written to the DM Mod's log.
 - The bug report form asks for the Finishing Business version.
+- **0.30.1:** an error in one DM tool no longer stops the others. The other tabs, the toolbar and "Close" keep working, and the DM sees one message that names the tool.
+- **0.30.1:** fixed an error that repeated when you left a game with the **Control** tab open and a monster in the party.
+- **0.30.1:** if the DM Mod doesn't fit your version of Solasta or Finishing Business, it now switches itself off completely and says so at the main menu, instead of running halfway.
+- **0.30.1:** errors are easier to report: each one is in the mod's log once, with all details, instead of filling the log.
 
 ## 0.26: practice mode
 - **Practice mode:** in single player the DM tools work on your own PC, so a DM can learn them, or get the players' heroes ready, without anyone joining. It turns on by itself in single player; multiplayer works as before.

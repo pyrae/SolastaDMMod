@@ -272,11 +272,19 @@ internal static class DmPauseBlockCommandsPatch
     [HarmonyPriority(Priority.First)]
     private static bool Prefix(NetworkingManager __instance, MethodBase __originalMethod, object[] __args)
     {
-        var args = (object[])__args.Clone();
-        var blocked = DmPause.TryBlock(__originalMethod.Name, args, () => __originalMethod.Invoke(__instance, args));
+        try
+        {
+            var args = (object[])__args.Clone();
+            var blocked = DmPause.TryBlock(__originalMethod.Name, args, () => __originalMethod.Invoke(__instance, args));
 
-        // false = skip the original (don't send now); true = send as normal.
-        return !blocked;
+            // false = skip the original (don't send now); true = send as normal.
+            return !blocked;
+        }
+        catch (Exception ex)
+        {
+            DmErrors.Report("Pause", "holding a command", ex);
+            return true;
+        }
     }
 }
 

@@ -368,9 +368,9 @@ internal static class DmCoveredMousePatch
         {
             __result = DmToolbar.IsMouseOver() || DmSpawnMenu.IsMouseOverMenu();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // never break the game's cursor
+            DmErrors.Report("DM menu", "telling the game's cursor", ex);
         }
     }
 }

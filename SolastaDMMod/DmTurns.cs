@@ -344,7 +344,7 @@ internal static class DmTurns
         }
         catch (Exception ex)
         {
-            Main.Log("Turn order: refreshing the initiative bar failed: " + ex.Message);
+            DmErrors.Report("Turns", "refreshing the initiative bar", ex);
         }
     }
 
@@ -495,7 +495,17 @@ internal static class DmTurns
 [HarmonyPatch(typeof(BattleState_TurnReady), nameof(BattleState_TurnReady.Begin))]
 internal static class DmTurnsTurnReadyPatch
 {
-    private static void Postfix() => DmTurns.TurnReady();
+    private static void Postfix()
+    {
+        try
+        {
+            DmTurns.TurnReady();
+        }
+        catch (Exception ex)
+        {
+            DmErrors.Report("Turns", "skipping a turn", ex);
+        }
+    }
 }
 
 // Every PC: the AI never starts the turn of a monster being skipped.

@@ -110,8 +110,9 @@ internal static class DmNotes
             {
                 raw = Variable(false)?.StringValue ?? string.Empty;
             }
-            catch
+            catch (Exception ex)
             {
+                DmErrors.Report("Notes", "reading notes", ex);
                 raw = string.Empty;
             }
 
@@ -145,7 +146,11 @@ internal static class DmNotes
     private static string UnB64(string s)
     {
         try { return Encoding.UTF8.GetString(Convert.FromBase64String(s)); }
-        catch { return string.Empty; }
+        catch (Exception ex)
+        {
+            DmErrors.Report("Notes", "a damaged note text", ex);
+            return string.Empty;
+        }
     }
 
     private static string Encode(List<Note> notes) =>
@@ -195,9 +200,9 @@ internal static class DmNotes
                     FX = PF(f, 12), FY = PF(f, 13), FZ = PF(f, 14), FX2 = PF(f, 15), FZ2 = PF(f, 16)
                 });
             }
-            catch
+            catch (Exception ex)
             {
-                // skip a damaged line
+                DmErrors.Report("Notes", "a damaged note was skipped", ex);
             }
         }
 
@@ -221,8 +226,9 @@ internal static class DmNotes
 
                 return !string.IsNullOrEmpty(service.UserLocationName) ? service.UserLocationName : service.LocationDefinitionName ?? string.Empty;
             }
-            catch
+            catch (Exception ex)
             {
+                DmErrors.Report("Notes", "finding the current map", ex);
                 return string.Empty;
             }
         }
@@ -259,8 +265,9 @@ internal static class DmNotes
             return me != null && party != null
                    && party.CharactersList.Any(c => c?.RulesetCharacter != null && (long)c.RulesetCharacter.Guid == guid && c.ControllerId == me.ControllerId);
         }
-        catch
+        catch (Exception ex)
         {
+            DmErrors.Report("Notes", "finding who controls a hero", ex);
             return false;
         }
     }
@@ -295,8 +302,9 @@ internal static class DmNotes
                     me != null && c?.RulesetCharacter is RulesetCharacterHero && c.ControllerId == me.ControllerId);
                 return mine == null ? (0, string.Empty) : ((long)mine.RulesetCharacter.Guid, mine.RulesetCharacter.Name);
             }
-            catch
+            catch (Exception ex)
             {
+                DmErrors.Report("Notes", "finding the player's hero", ex);
                 return (0, string.Empty);
             }
         }
@@ -438,8 +446,9 @@ internal static class DmNotes
         {
             return ServiceRepository.GetService<ICameraService>()?.MainCamera ?? Camera.main;
         }
-        catch
+        catch (Exception ex)
         {
+            DmErrors.Report("Notes", "finding the camera", ex);
             return Camera.main;
         }
     }
@@ -810,8 +819,9 @@ internal static class DmNotes
         {
             notes = HereVisible().ToList();
         }
-        catch
+        catch (Exception ex)
         {
+            DmErrors.Report("Notes", "listing notes", ex);
             return;
         }
 
@@ -869,8 +879,9 @@ internal static class DmNotes
         {
             marks = HereMarks().ToList();
         }
-        catch
+        catch (Exception ex)
         {
+            DmErrors.Report("Notes", "listing marks", ex);
             return;
         }
 

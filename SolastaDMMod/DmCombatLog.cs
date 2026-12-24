@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -40,9 +41,11 @@ internal static class DmCombatLog
     {
         var m = StampRegex.Match(line);
         return m.Success
-            ? Seconds(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value))
+            ? Seconds(Number(m, 1), Number(m, 2), Number(m, 3), Number(m, 4))
             : -1;
     }
+
+    private static int Number(Match m, int group) => int.Parse(m.Groups[group].Value, CultureInfo.InvariantCulture);
 
     private static string Safe(string text)
     {
@@ -120,9 +123,8 @@ internal static class DmCombatLog
         {
             Open();
 
-            if (!_sessionWritten.Contains(_file))
+            if (_sessionWritten.Add(_file))
             {
-                _sessionWritten.Add(_file);
                 File.AppendAllText(_file,
                     $"===== Session started {DateTime.Now:ddd yyyy-MM-dd h:mm tt} (real date and time) - game time {DmTime.Stamp()} ====={Environment.NewLine}",
                     new UTF8Encoding(false));
@@ -184,7 +186,7 @@ internal static class DmCombatLog
             }
             catch (Exception ex)
             {
-                Main.Log("Combat log: session ended line failed: " + ex.Message);
+                DmErrors.Report("Combat log", "session ended line", ex);
             }
         }
     }
@@ -192,7 +194,7 @@ internal static class DmCombatLog
     private static void Fail(Exception ex)
     {
         _failed = true;   // don't retry every line
-        Main.Log("Combat log file failed (stopped for this session): " + ex.Message);
+        DmErrors.Report("Combat log", "writing the file (stopped for this session)", ex);
     }
 
     // Finds (or makes) the current playthrough's file and where its timeline ends.
@@ -264,6 +266,7 @@ internal static class DmCombatLog
                 }
                 catch
                 {
+                    // Safe to ignore: without the text, a "game saved" line may show up in the file.
                     return null;
                 }
             })
