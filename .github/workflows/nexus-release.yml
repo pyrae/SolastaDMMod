@@ -1,0 +1,47 @@
+# Uploads a GitHub release's zip and changelog to Nexus Mods (mod 304). Started by hand only.
+name: Nexus release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to upload, for example 0.30.2
+        required: true
+      sha256:
+        description: SHA-256 of the approved zip
+        required: true
+      changelog:
+        description: Changelog text, one line per change
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      SHA256: ${{ inputs.sha256 }}
+    steps:
+      - name: Download the zip and check that it is the approved one
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "SolastaDMMod-$VERSION.zip"
+          echo "$SHA256  SolastaDMMod-$VERSION.zip" | sha256sum --check
+
+      - name: Upload the file and changelog
+        uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
+        with:
+          api_key: ${{ secrets.NEXUSMODS_API_KEY }}
+          file_id: 8670804
+          mod_id: "15088220111152"
+          filename: SolastaDMMod-${{ inputs.version }}.zip
+          display_name: SolastaDMMod ${{ inputs.version }}
+          version: ${{ inputs.version }}
+          changelog: ${{ inputs.changelog }}
+          category: main
+          primary_mod_manager_download: true
+          update_mod_version: true
+          archive_existing_version: false
